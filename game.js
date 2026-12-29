@@ -28,6 +28,8 @@
     keys.add(key);
     if (gameState.over && (key === "r" || key === " ")) {
       resetGame();
+    } else if (gameState.upgradePending && ["1", "2", "3"].includes(key)) {
+      applyUpgrade(Number(key) - 1);
     }
   });
 
@@ -40,10 +42,19 @@
     mouse.y = e.clientY;
   });
 
-  window.addEventListener("mousedown", () => {
+  window.addEventListener("mousedown", (e) => {
     mouse.down = true;
     if (gameState.over) {
       resetGame();
+    } else if (gameState.upgradePending) {
+      const cards = getUpgradeCardRects();
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        if (e.clientX >= c.x && e.clientX <= c.x + c.w && e.clientY >= c.y && e.clientY <= c.y + c.h) {
+          applyUpgrade(i);
+          break;
+        }
+      }
     }
   });
 
@@ -89,6 +100,7 @@
       displayHp: 100,
       fireCooldown: 0,
       fireRate: 0.2,
+      damage: 1,
       attackRange: 360,
       invulnTimer: 0,
     };
@@ -102,7 +114,7 @@
       kills: 0,
       wave: 1,
       enemiesToSpawn: 5,
-      waveClearTimer: 0,
+      upgradePending: false,
       elapsed: 0,
       spawnTimer: 0.6,
       damageFlash: 0,
@@ -227,6 +239,59 @@
     }
   }
 
+  const UPGRADE_OPTIONS = [
+    {
+      title: "Attack Damage",
+      desc: "+1 Projectile Damage",
+      accent: "#38bdf8",
+      apply: () => {
+        player.damage += 1;
+      },
+    },
+    {
+      title: "Movement Speed",
+      desc: "+40 Move Speed",
+      accent: "#f59e0b",
+      apply: () => {
+        player.speed += 40;
+      },
+    },
+    {
+      title: "Max Health",
+      desc: "+25 Max HP & Heal",
+      accent: "#22c55e",
+      apply: () => {
+        player.maxHp += 25;
+        player.hp = Math.min(player.maxHp, player.hp + 25);
+      },
+    },
+  ];
+
+  function getUpgradeCardRects() {
+    const cardW = 210;
+    const cardH = 140;
+    const gap = 24;
+    const totalW = cardW * 3 + gap * 2;
+    const startX = (width - totalW) / 2;
+    const startY = height / 2 - cardH / 2 + 20;
+
+    return UPGRADE_OPTIONS.map((_, i) => ({
+      x: startX + i * (cardW + gap),
+      y: startY,
+      w: cardW,
+      h: cardH,
+    }));
+  }
+
+  function applyUpgrade(index) {
+    if (!gameState.upgradePending || !UPGRADE_OPTIONS[index]) return;
+    UPGRADE_OPTIONS[index].apply();
+    gameState.upgradePending = false;
+    gameState.wave += 1;
+    gameState.enemiesToSpawn = 5 + (gameState.wave - 1) * 3;
+    gameState.spawnTimer = 0.4;
+  }
+
   function findNearestEnemy(maxRange) {
     let nearest = null;
     let bestDist = maxRange;
@@ -254,12 +319,12 @@
       vx: (dx / dist) * speed,
       vy: (dy / dist) * speed,
       radius: 4.5,
-      damage: 1,
+      damage: player.damage,
     });
   }
 
   function update(dt) {
-    if (gameState.over) return;
+    if (gameState.over || gameState.upgradePending) return;
 
     gameState.elapsed += dt;
 
@@ -357,16 +422,8 @@
         gameState.spawnTimer = spawnInterval;
       }
     } else if (enemies.length === 0) {
-      if (gameState.waveClearTimer <= 0) {
-        gameState.waveClearTimer = 1.6;
-      } else {
-        gameState.waveClearTimer -= dt;
-        if (gameState.waveClearTimer <= 0) {
-          gameState.wave += 1;
-          gameState.enemiesToSpawn = 5 + (gameState.wave - 1) * 3;
-          gameState.spawnTimer = 0.4;
-        }
-      }
+      gameState.upgradePending = true;
+      mouse.down = false;
     }
 
     // Update bullets
@@ -871,14 +928,45 @@
 
     drawHUD();
 
-    if (!gameState.over && gameState.waveClearTimer > 0) {
-      ctx.fillStyle = "rgba(56, 189, 248, 0.95)";
+    if (!gameState.over && gameState.upgradePending) {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.82)";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#38bdf8";
       ctx.textAlign = "center";
-      ctx.font = "800 28px system-ui, sans-serif";
-      ctx.fillText(`WAVE ${gameState.wave} CLEARED!`, width / 2, height / 2 - 60);
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "600 15px system-ui, sans-serif";
-      ctx.fillText(`Preparing Wave ${gameState.wave + 1}...`, width / 2, height / 2 - 34);
+      ctx.font = "800 32px system-ui, sans-serif";
+      ctx.fillText(`WAVE ${gameState.wave} CLEARED!`, width / 2, height / 2 - 115);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 16px system-ui, sans-serif";
+      ctx.fillText("Select ONE upgrade to continue (Click or press 1, 2, 3)", width / 2, height / 2 - 80);
+
+      const cards = getUpgradeCardRects();
+      for (let i = 0; i < UPGRADE_OPTIONS.length; i++) {
+        const opt = UPGRADE_OPTIONS[i];
+        const c = cards[i];
+        const hovered =
+          mouse.x >= c.x && mouse.x <= c.x + c.w && mouse.y >= c.y && mouse.y <= c.y + c.h;
+
+        ctx.fillStyle = hovered ? "rgba(30, 41, 59, 0.98)" : "rgba(15, 23, 42, 0.95)";
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+
+        ctx.strokeStyle = hovered ? opt.accent : "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = hovered ? 2.5 : 1.5;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+
+        ctx.fillStyle = opt.accent;
+        ctx.font = "800 13px system-ui, sans-serif";
+        ctx.fillText(`[${i + 1}]`, c.x + c.w / 2, c.y + 30);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "800 18px system-ui, sans-serif";
+        ctx.fillText(opt.title, c.x + c.w / 2, c.y + 68);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 14px system-ui, sans-serif";
+        ctx.fillText(opt.desc, c.x + c.w / 2, c.y + 100);
+      }
       ctx.textAlign = "left";
     }
 

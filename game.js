@@ -319,6 +319,35 @@
     };
   }
 
+  function resolveCircleRect(circle, rect) {
+    const halfW = rect.w / 2;
+    const halfH = rect.h / 2;
+    const closestX = Math.max(rect.x - halfW, Math.min(circle.x, rect.x + halfW));
+    const closestY = Math.max(rect.y - halfH, Math.min(circle.y, rect.y + halfH));
+    const dx = circle.x - closestX;
+    const dy = circle.y - closestY;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < circle.radius) {
+      if (dist > 0.0001) {
+        const overlap = circle.radius - dist;
+        circle.x += (dx / dist) * overlap;
+        circle.y += (dy / dist) * overlap;
+      } else {
+        // Center is inside rect; push out along shortest axis
+        const leftPen = circle.x - (rect.x - halfW);
+        const rightPen = rect.x + halfW - circle.x;
+        const topPen = circle.y - (rect.y - halfH);
+        const bottomPen = rect.y + halfH - circle.y;
+        const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+        if (minPen === leftPen) circle.x = rect.x - halfW - circle.radius;
+        else if (minPen === rightPen) circle.x = rect.x + halfW + circle.radius;
+        else if (minPen === topPen) circle.y = rect.y - halfH - circle.radius;
+        else circle.y = rect.y + halfH + circle.radius;
+      }
+    }
+  }
+
   function initLevel2Obstacles() {
     obstacles = [
       { x: width * 0.28, y: height * 0.3, w: 72, h: 24, vx: 95, vy: 45 },
@@ -513,19 +542,12 @@
       }
 
       // Player-obstacle collision
-      const closestX = Math.max(obs.x - obs.w / 2, Math.min(player.x, obs.x + obs.w / 2));
-      const closestY = Math.max(obs.y - obs.h / 2, Math.min(player.y, obs.y + obs.h / 2));
-      const dx = player.x - closestX;
-      const dy = player.y - closestY;
-      const dist = Math.hypot(dx, dy);
-      if (dist < player.radius) {
-        const overlap = player.radius - dist;
-        const nx = dist > 0 ? dx / dist : 0;
-        const ny = dist > 0 ? dy / dist : -1;
-        player.x += nx * overlap;
-        player.y += ny * overlap;
-      }
+      resolveCircleRect(player, obs);
     }
+
+    // Re-clamp player inside arena bounds after obstacle resolution
+    player.x = Math.max(minX, Math.min(maxX, player.x));
+    player.y = Math.max(minY, Math.min(maxY, player.y));
 
     // Update bullets
     for (let i = bullets.length - 1; i >= 0; i--) {
@@ -569,6 +591,11 @@
       e.angle = Math.atan2(dy, dx);
       e.x += (dx / dist) * e.speed * dt;
       e.y += (dy / dist) * e.speed * dt;
+
+      // Enemy-obstacle collision
+      for (const obs of obstacles) {
+        resolveCircleRect(e, obs);
+      }
 
       // Bullet-enemy collision
       let destroyed = false;

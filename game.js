@@ -68,6 +68,7 @@
   let bullets;
   let enemies;
   let particles;
+  let floatingTexts;
   let gameState;
 
   function resetGame() {
@@ -84,6 +85,7 @@
       angle: 0,
       hp: 100,
       maxHp: 100,
+      displayHp: 100,
       fireCooldown: 0,
       fireRate: 0.15,
       invulnTimer: 0,
@@ -91,12 +93,15 @@
     bullets = [];
     enemies = [];
     particles = [];
+    floatingTexts = [];
     gameState = {
       score: 0,
       kills: 0,
       wave: 1,
       elapsed: 0,
       spawnTimer: 0.6,
+      damageFlash: 0,
+      shakeTimer: 0,
       over: false,
     };
   }
@@ -219,6 +224,16 @@
       player.invulnTimer -= dt;
     }
 
+    // Smoothly catch up trailing HP bar
+    player.displayHp += (player.hp - player.displayHp) * Math.min(1, 8 * dt);
+
+    if (gameState.damageFlash > 0) {
+      gameState.damageFlash = Math.max(0, gameState.damageFlash - dt * 2.8);
+    }
+    if (gameState.shakeTimer > 0) {
+      gameState.shakeTimer = Math.max(0, gameState.shakeTimer - dt);
+    }
+
     // Shooting
     player.fireCooldown -= dt;
     if (mouse.down && player.fireCooldown <= 0) {
@@ -282,13 +297,32 @@
 
       // Enemy-player collision
       if (dist < player.radius + e.radius && player.invulnTimer <= 0) {
-        player.hp -= 20;
-        player.invulnTimer = 0.5;
-        spawnParticles(player.x, player.y, "#38bdf8", 12);
+        const damage = 20;
+        player.hp = Math.max(0, player.hp - damage);
+        player.invulnTimer = 0.55;
+        gameState.damageFlash = 0.85;
+        gameState.shakeTimer = 0.2;
+        spawnParticles(player.x, player.y, "#ef4444", 14);
+        floatingTexts.push({
+          x: player.x,
+          y: player.y - player.radius - 8,
+          text: `-${damage}`,
+          life: 0.75,
+          maxLife: 0.75,
+        });
         if (player.hp <= 0) {
-          player.hp = 0;
           gameState.over = true;
         }
+      }
+    }
+
+    // Update floating damage texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 36 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) {
+        floatingTexts.splice(i, 1);
       }
     }
 
@@ -450,8 +484,13 @@
 
     ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
     ctx.fillRect(barX, barY, barW, barH);
-    ctx.fillStyle = player.hp > 35 ? "#22c55e" : "#ef4444";
-    ctx.fillRect(barX, barY, barW * (player.hp / player.maxHp), barH);
+    // Trailing damage-ghost bar
+    ctx.fillStyle = "rgba(239, 68, 68, 0.55)";
+    ctx.fillRect(barX, barY, barW * (player.displayHp / player.maxHp), barH);
+    // Main HP fill
+    const hpRatio = player.hp / player.maxHp;
+    ctx.fillStyle = hpRatio > 0.6 ? "#22c55e" : hpRatio > 0.3 ? "#f59e0b" : "#ef4444";
+    ctx.fillRect(barX, barY, barW * hpRatio, barH);
 
     // Top-center: Arcade Title & Survival Timer
     const cx = width / 2;
@@ -500,6 +539,12 @@
   }
 
   function draw(now) {
+    ctx.save();
+    if (gameState.shakeTimer > 0) {
+      const mag = 6 * (gameState.shakeTimer / 0.2);
+      ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+    }
+
     drawArenaBackground(now);
 
     // Particles
@@ -584,6 +629,25 @@
     ctx.fill();
 
     ctx.restore();
+
+    // Floating damage numbers
+    for (const ft of floatingTexts) {
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = "#f87171";
+      ctx.font = "800 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "left";
+
+    ctx.restore();
+
+    // Screen-edge red damage flash
+    if (gameState.damageFlash > 0) {
+      ctx.fillStyle = `rgba(239, 68, 68, ${gameState.damageFlash * 0.28})`;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     drawHUD();
 

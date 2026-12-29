@@ -4,6 +4,7 @@
 
   let width = 0;
   let height = 0;
+  const ARENA_PADDING = 28;
 
   function resizeCanvas() {
     width = window.innerWidth;
@@ -46,6 +47,18 @@
     mouse.down = false;
   });
 
+  // Enemy spawn areas (4 perimeter portals: Top, Right, Bottom, Left)
+  function getSpawnZones() {
+    const cx = width / 2;
+    const cy = height / 2;
+    return [
+      { id: "N", x: cx, y: ARENA_PADDING + 14, angle: Math.PI / 2 },
+      { id: "E", x: width - ARENA_PADDING - 14, y: cy, angle: Math.PI },
+      { id: "S", x: cx, y: height - ARENA_PADDING - 14, angle: -Math.PI / 2 },
+      { id: "W", x: ARENA_PADDING + 14, y: cy, angle: 0 },
+    ];
+  }
+
   // Game state
   let player;
   let bullets;
@@ -58,11 +71,11 @@
       x: width / 2,
       y: height / 2,
       radius: 16,
-      speed: 260,
+      speed: 270,
       hp: 100,
       maxHp: 100,
       fireCooldown: 0,
-      fireRate: 0.16,
+      fireRate: 0.15,
       invulnTimer: 0,
     };
     bullets = [];
@@ -70,8 +83,10 @@
     particles = [];
     gameState = {
       score: 0,
+      kills: 0,
+      wave: 1,
       elapsed: 0,
-      spawnTimer: 0,
+      spawnTimer: 0.6,
       over: false,
     };
   }
@@ -79,42 +94,32 @@
   resetGame();
 
   function spawnEnemy() {
-    const margin = 40;
-    const side = Math.floor(Math.random() * 4);
-    let x = 0;
-    let y = 0;
-
-    if (side === 0) {
-      x = Math.random() * width;
-      y = -margin;
-    } else if (side === 1) {
-      x = width + margin;
-      y = Math.random() * height;
-    } else if (side === 2) {
-      x = Math.random() * width;
-      y = height + margin;
-    } else {
-      x = -margin;
-      y = Math.random() * height;
-    }
+    const zones = getSpawnZones();
+    const zone = zones[Math.floor(Math.random() * zones.length)];
+    const jitter = (Math.random() - 0.5) * 60;
+    const x = zone.id === "N" || zone.id === "S" ? zone.x + jitter : zone.x;
+    const y = zone.id === "E" || zone.id === "W" ? zone.y + jitter : zone.y;
 
     const difficulty = 1 + gameState.elapsed * 0.025;
-    const isFast = Math.random() < 0.25;
+    const isFast = Math.random() < 0.28;
 
     enemies.push({
       x,
       y,
       radius: isFast ? 11 : 15,
-      speed: (isFast ? 155 : 95) * Math.min(difficulty, 2.2),
+      speed: (isFast ? 155 : 98) * Math.min(difficulty, 2.3),
       hp: isFast ? 1 : 2,
+      maxHp: isFast ? 1 : 2,
       color: isFast ? "#f59e0b" : "#ef4444",
     });
+
+    spawnParticles(x, y, "#ef4444", 6);
   }
 
   function spawnParticles(x, y, color, count = 8) {
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 60 + Math.random() * 140;
+      const speed = 60 + Math.random() * 150;
       particles.push({
         x,
         y,
@@ -132,11 +137,11 @@
     const dx = mouse.x - player.x;
     const dy = mouse.y - player.y;
     const dist = Math.hypot(dx, dy) || 1;
-    const speed = 560;
+    const speed = 580;
 
     bullets.push({
-      x: player.x + (dx / dist) * (player.radius + 4),
-      y: player.y + (dy / dist) * (player.radius + 4),
+      x: player.x + (dx / dist) * (player.radius + 6),
+      y: player.y + (dy / dist) * (player.radius + 6),
       vx: (dx / dist) * speed,
       vy: (dy / dist) * speed,
       radius: 4.5,
@@ -147,6 +152,7 @@
     if (gameState.over) return;
 
     gameState.elapsed += dt;
+    gameState.wave = 1 + Math.floor(gameState.elapsed / 20);
 
     // Player movement
     let moveX = 0;
@@ -162,8 +168,8 @@
       player.y += (moveY / len) * player.speed * dt;
     }
 
-    // Clamp player inside arena
-    const pad = player.radius + 8;
+    // Clamp player inside arena bounds
+    const pad = ARENA_PADDING + player.radius + 6;
     player.x = Math.max(pad, Math.min(width - pad, player.x));
     player.y = Math.max(pad, Math.min(height - pad, player.y));
 
@@ -179,7 +185,7 @@
     }
 
     // Enemy spawning
-    const spawnInterval = Math.max(0.28, 1.2 - gameState.elapsed * 0.015);
+    const spawnInterval = Math.max(0.28, 1.25 - gameState.elapsed * 0.015);
     gameState.spawnTimer -= dt;
     if (gameState.spawnTimer <= 0) {
       spawnEnemy();
@@ -192,7 +198,12 @@
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
-      if (b.x < -20 || b.x > width + 20 || b.y < -20 || b.y > height + 20) {
+      if (
+        b.x < ARENA_PADDING ||
+        b.x > width - ARENA_PADDING ||
+        b.y < ARENA_PADDING ||
+        b.y > height - ARENA_PADDING
+      ) {
         bullets.splice(i, 1);
       }
     }
@@ -216,9 +227,10 @@
           e.hp -= 1;
           spawnParticles(b.x, b.y, e.color, 5);
           if (e.hp <= 0) {
-            spawnParticles(e.x, e.y, e.color, 12);
+            spawnParticles(e.x, e.y, e.color, 14);
             enemies.splice(i, 1);
             gameState.score += 10;
+            gameState.kills += 1;
             destroyed = true;
             break;
           }
@@ -230,7 +242,7 @@
       if (dist < player.radius + e.radius && player.invulnTimer <= 0) {
         player.hp -= 20;
         player.invulnTimer = 0.5;
-        spawnParticles(player.x, player.y, "#38bdf8", 10);
+        spawnParticles(player.x, player.y, "#38bdf8", 12);
         if (player.hp <= 0) {
           player.hp = 0;
           gameState.over = true;
@@ -250,33 +262,203 @@
     }
   }
 
-  function drawArenaBackground() {
-    ctx.fillStyle = "#0b0e14";
+  function drawArenaBackground(now) {
+    const cx = width / 2;
+    const cy = height / 2;
+
+    // Deep radial arcade backdrop
+    const bgGrad = ctx.createRadialGradient(cx, cy, 80, cx, cy, Math.max(width, height) * 0.75);
+    bgGrad.addColorStop(0, "#111827");
+    bgGrad.addColorStop(0.6, "#0b0f19");
+    bgGrad.addColorStop(1, "#06080e");
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle tactical grid
+    // Tactical grid inside arena
     const gridSize = 48;
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.055)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 0; x < width; x += gridSize) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
+    for (let x = ARENA_PADDING; x < width - ARENA_PADDING; x += gridSize) {
+      ctx.moveTo(x, ARENA_PADDING);
+      ctx.lineTo(x, height - ARENA_PADDING);
     }
-    for (let y = 0; y < height; y += gridSize) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
+    for (let y = ARENA_PADDING; y < height - ARENA_PADDING; y += gridSize) {
+      ctx.moveTo(ARENA_PADDING, y);
+      ctx.lineTo(width - ARENA_PADDING, y);
     }
     ctx.stroke();
 
-    // Arena border
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
+    // Arena outer neon border
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
     ctx.lineWidth = 2;
-    ctx.strokeRect(6, 6, width - 12, height - 12);
+    ctx.strokeRect(
+      ARENA_PADDING,
+      ARENA_PADDING,
+      width - ARENA_PADDING * 2,
+      height - ARENA_PADDING * 2
+    );
+
+    // Corner brackets
+    const bLen = 18;
+    const p = ARENA_PADDING;
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(p, p + bLen);
+    ctx.lineTo(p, p);
+    ctx.lineTo(p + bLen, p);
+    // Top-right
+    ctx.moveTo(width - p - bLen, p);
+    ctx.lineTo(width - p, p);
+    ctx.lineTo(width - p, p + bLen);
+    // Bottom-right
+    ctx.moveTo(width - p, height - p - bLen);
+    ctx.lineTo(width - p, height - p);
+    ctx.lineTo(width - p - bLen, height - p);
+    // Bottom-left
+    ctx.moveTo(p + bLen, height - p);
+    ctx.lineTo(p, height - p);
+    ctx.lineTo(p, height - p - bLen);
+    ctx.stroke();
+
+    // Player spawn position (center pad)
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.004);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = `rgba(56, 189, 248, ${0.18 + pulse * 0.14})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 42, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SPAWN", 0, 56);
+    ctx.restore();
+
+    // Enemy spawn areas (perimeter portals)
+    const zones = getSpawnZones();
+    for (const z of zones) {
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.rotate(z.angle);
+
+      ctx.fillStyle = `rgba(239, 68, 68, ${0.12 + pulse * 0.1})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.45 + pulse * 0.25})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, -Math.PI * 0.65, Math.PI * 0.65);
+      ctx.stroke();
+
+      // Inward warning chevron
+      ctx.strokeStyle = "#f87171";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-4, -7);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(-4, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
-  function draw() {
-    drawArenaBackground();
+  function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function drawHUD() {
+    const hudTop = 44;
+
+    // Top-left: Health bar & Wave badge
+    const barW = 200;
+    const barH = 14;
+    const barX = 48;
+    const barY = hudTop;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(barX - 8, barY - 22, barW + 16, 48);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.3)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(barX - 8, barY - 22, barW + 16, 48);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 11px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`HP  ${player.hp} / ${player.maxHp}`, barX, barY - 6);
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.textAlign = "right";
+    ctx.fillText(`WAVE ${gameState.wave}`, barX + barW, barY - 6);
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.fillStyle = player.hp > 35 ? "#22c55e" : "#ef4444";
+    ctx.fillRect(barX, barY, barW * (player.hp / player.maxHp), barH);
+
+    // Top-center: Arcade Title & Survival Timer
+    const cx = width / 2;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(cx - 125, hudTop - 22, 250, 48);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+    ctx.strokeRect(cx - 125, hudTop - 22, 250, 48);
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.textAlign = "center";
+    ctx.font = "800 14px system-ui, sans-serif";
+    ctx.fillText("ARENA SURVIVOR", cx, barY - 4);
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 16px system-ui, sans-serif";
+    ctx.fillText(formatTime(gameState.elapsed), cx, barY + 15);
+
+    // Top-right: Score & Kills
+    const rightX = width - 48;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(rightX - 168, hudTop - 22, 176, 48);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.3)";
+    ctx.strokeRect(rightX - 168, hudTop - 22, 176, 48);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 11px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("SCORE", rightX - 156, barY - 6);
+    ctx.textAlign = "right";
+    ctx.fillText("KILLS", rightX, barY - 6);
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "800 17px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`${gameState.score}`, rightX - 156, barY + 14);
+    ctx.fillStyle = "#f59e0b";
+    ctx.textAlign = "right";
+    ctx.fillText(`${gameState.kills}`, rightX, barY + 14);
+
+    // Bottom-center controls hint
+    ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+    ctx.font = "500 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("WASD / Arrows: Move   •   Mouse: Aim & Fire", cx, height - 10);
+    ctx.textAlign = "left";
+  }
+
+  function draw(now) {
+    drawArenaBackground(now);
 
     // Particles
     for (const p of particles) {
@@ -302,6 +484,10 @@
       ctx.beginPath();
       ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
     }
 
     // Player
@@ -311,45 +497,35 @@
     ctx.rotate(angle);
 
     // Aiming barrel
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillRect(6, -4, player.radius + 6, 8);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(6, -4, player.radius + 7, 8);
 
     // Player body
     ctx.fillStyle = player.invulnTimer > 0 ? "#bae6fd" : "#38bdf8";
     ctx.beginPath();
     ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.restore();
 
-    // HUD
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "600 16px system-ui, sans-serif";
-    ctx.fillText(`Score: ${gameState.score}`, 20, 32);
-    ctx.fillText(`Time: ${Math.floor(gameState.elapsed)}s`, 20, 56);
-
-    // Health bar
-    const barW = 180;
-    const barH = 12;
-    const barX = width - barW - 20;
-    const barY = 22;
-    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
-    ctx.fillRect(barX, barY, barW, barH);
-    ctx.fillStyle = player.hp > 35 ? "#22c55e" : "#ef4444";
-    ctx.fillRect(barX, barY, barW * (player.hp / player.maxHp), barH);
+    drawHUD();
 
     if (gameState.over) {
-      ctx.fillStyle = "rgba(10, 12, 18, 0.78)";
+      ctx.fillStyle = "rgba(6, 8, 14, 0.82)";
       ctx.fillRect(0, 0, width, height);
 
       ctx.fillStyle = "#f8fafc";
       ctx.textAlign = "center";
-      ctx.font = "700 42px system-ui, sans-serif";
-      ctx.fillText("GAME OVER", width / 2, height / 2 - 20);
+      ctx.font = "800 44px system-ui, sans-serif";
+      ctx.fillText("GAME OVER", width / 2, height / 2 - 22);
 
       ctx.fillStyle = "#94a3b8";
-      ctx.font = "500 18px system-ui, sans-serif";
+      ctx.font = "600 18px system-ui, sans-serif";
       ctx.fillText(
-        `Score: ${gameState.score}  •  Click or press R to restart`,
+        `Score: ${gameState.score}   •   Kills: ${gameState.kills}   •   Click or press R to restart`,
         width / 2,
         height / 2 + 22
       );
@@ -363,7 +539,7 @@
     lastTime = now;
 
     update(dt);
-    draw();
+    draw(now);
     requestAnimationFrame(loop);
   }
 

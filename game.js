@@ -26,10 +26,18 @@
       e.preventDefault();
     }
     keys.add(key);
-    if (gameState.over && (key === "r" || key === " ")) {
-      resetGame();
-    } else if (gameState.upgradePending && ["1", "2", "3"].includes(key)) {
+
+    if (gameState.screen === "MENU" && (key === "enter" || key === " ")) {
+      startGame();
+    } else if (gameState.screen === "UPGRADE" && ["1", "2", "3"].includes(key)) {
       applyUpgrade(Number(key) - 1);
+    } else if (gameState.screen === "LEVEL_COMPLETE" && (key === "enter" || key === " ")) {
+      startLevel2();
+    } else if (
+      (gameState.screen === "GAME_OVER" || gameState.screen === "VICTORY") &&
+      (key === "r" || key === " " || key === "enter")
+    ) {
+      startGame();
     }
   });
 
@@ -44,9 +52,9 @@
 
   window.addEventListener("mousedown", (e) => {
     mouse.down = true;
-    if (gameState.over) {
-      resetGame();
-    } else if (gameState.upgradePending) {
+    if (gameState.screen === "MENU") {
+      startGame();
+    } else if (gameState.screen === "UPGRADE") {
       const cards = getUpgradeCardRects();
       for (let i = 0; i < cards.length; i++) {
         const c = cards[i];
@@ -55,6 +63,10 @@
           break;
         }
       }
+    } else if (gameState.screen === "LEVEL_COMPLETE") {
+      startLevel2();
+    } else if (gameState.screen === "GAME_OVER" || gameState.screen === "VICTORY") {
+      startGame();
     }
   });
 
@@ -84,7 +96,7 @@
   let floatingTexts;
   let gameState;
 
-  function resetGame() {
+  function resetGame(initialScreen = "MENU") {
     player = {
       x: width / 2,
       y: height / 2,
@@ -112,22 +124,38 @@
     shockwaves = [];
     floatingTexts = [];
     gameState = {
+      screen: initialScreen, // MENU | PLAYING | WAVE_COMPLETE | UPGRADE | LEVEL_COMPLETE | VICTORY | GAME_OVER
       score: 0,
       kills: 0,
       level: 1,
       wave: 1,
       enemiesToSpawn: 5,
-      upgradePending: false,
+      transitionTimer: 0,
       elapsed: 0,
       levelTimer: 0,
       spawnTimer: 0.6,
       damageFlash: 0,
       shakeTimer: 0,
-      over: false,
     };
   }
 
-  resetGame();
+  function startGame() {
+    resetGame("PLAYING");
+  }
+
+  function startLevel2() {
+    gameState.level = 2;
+    gameState.wave = 1;
+    gameState.enemiesToSpawn = 8;
+    gameState.levelTimer = 90;
+    gameState.spawnTimer = 0.5;
+    gameState.screen = "PLAYING";
+    bullets = [];
+    enemies = [];
+    initLevel2Obstacles();
+  }
+
+  resetGame("MENU");
 
   const ENEMY_TYPES = {
     scout: {
@@ -358,24 +386,14 @@
   }
 
   function applyUpgrade(index) {
-    if (!gameState.upgradePending || !UPGRADE_OPTIONS[index]) return;
+    if (gameState.screen !== "UPGRADE" || !UPGRADE_OPTIONS[index]) return;
     UPGRADE_OPTIONS[index].apply();
-    gameState.upgradePending = false;
-
-    if (gameState.level === 1 && gameState.wave >= 3) {
-      // Advance to Level 2
-      gameState.level = 2;
-      gameState.wave = 1;
-      gameState.enemiesToSpawn = 8;
-      gameState.levelTimer = 90;
-      initLevel2Obstacles();
-    } else {
-      gameState.wave += 1;
-      const baseCount = gameState.level === 1 ? 5 : 8;
-      const perWave = gameState.level === 1 ? 3 : 4;
-      gameState.enemiesToSpawn = baseCount + (gameState.wave - 1) * perWave;
-    }
+    gameState.wave += 1;
+    const baseCount = gameState.level === 1 ? 5 : 8;
+    const perWave = gameState.level === 1 ? 3 : 4;
+    gameState.enemiesToSpawn = baseCount + (gameState.wave - 1) * perWave;
     gameState.spawnTimer = 0.4;
+    gameState.screen = "PLAYING";
   }
 
   function findNearestEnemy(maxRange) {
@@ -410,13 +428,25 @@
   }
 
   function update(dt) {
-    if (gameState.over || gameState.upgradePending) return;
+    if (gameState.screen === "WAVE_COMPLETE") {
+      gameState.transitionTimer -= dt;
+      if (gameState.transitionTimer <= 0) {
+        if (gameState.wave >= 3) {
+          gameState.screen = gameState.level === 1 ? "LEVEL_COMPLETE" : "VICTORY";
+        } else {
+          gameState.screen = "UPGRADE";
+        }
+      }
+      return;
+    }
+
+    if (gameState.screen !== "PLAYING") return;
 
     gameState.elapsed += dt;
     if (gameState.level >= 2) {
       gameState.levelTimer = Math.max(0, gameState.levelTimer - dt);
       if (gameState.levelTimer <= 0) {
-        gameState.over = true;
+        gameState.screen = "GAME_OVER";
         return;
       }
     }
@@ -516,7 +546,8 @@
         gameState.spawnTimer = spawnInterval;
       }
     } else if (enemies.length === 0) {
-      gameState.upgradePending = true;
+      gameState.screen = "WAVE_COMPLETE";
+      gameState.transitionTimer = 1.2;
       mouse.down = false;
     }
 
@@ -650,7 +681,7 @@
           maxLife: 0.75,
         });
         if (player.hp <= 0) {
-          gameState.over = true;
+          gameState.screen = "GAME_OVER";
         }
       }
     }
@@ -1095,7 +1126,38 @@
 
     drawHUD();
 
-    if (!gameState.over && gameState.upgradePending) {
+    if (gameState.screen === "MENU") {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.86)";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "900 52px system-ui, sans-serif";
+      ctx.fillText("ARENA SURVIVOR", width / 2, height / 2 - 60);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 17px system-ui, sans-serif";
+      ctx.fillText(
+        "WASD / Arrows to Move  •  Auto-Fires at Nearby Enemies  •  Survive & Upgrade",
+        width / 2,
+        height / 2 - 15
+      );
+
+      ctx.fillStyle = "#0ea5e9";
+      ctx.fillRect(width / 2 - 110, height / 2 + 25, 220, 48);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 18px system-ui, sans-serif";
+      ctx.fillText("START GAME", width / 2, height / 2 + 55);
+      ctx.textAlign = "left";
+    } else if (gameState.screen === "WAVE_COMPLETE") {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.45)";
+      ctx.fillRect(0, 0, width, height);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "800 36px system-ui, sans-serif";
+      ctx.fillText(`WAVE ${gameState.wave} CLEARED!`, width / 2, height / 2);
+      ctx.textAlign = "left";
+    } else if (gameState.screen === "UPGRADE") {
       ctx.fillStyle = "rgba(6, 8, 14, 0.82)";
       ctx.fillRect(0, 0, width, height);
 
@@ -1135,24 +1197,67 @@
         ctx.fillText(opt.desc, c.x + c.w / 2, c.y + 100);
       }
       ctx.textAlign = "left";
-    }
-
-    if (gameState.over) {
-      ctx.fillStyle = "rgba(6, 8, 14, 0.82)";
+    } else if (gameState.screen === "LEVEL_COMPLETE") {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.86)";
       ctx.fillRect(0, 0, width, height);
 
-      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#22c55e";
+      ctx.font = "800 42px system-ui, sans-serif";
+      ctx.fillText("LEVEL 1 COMPLETE!", width / 2, height / 2 - 40);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 17px system-ui, sans-serif";
+      ctx.fillText(
+        "Next: Level 2 — Shifting Arena, Moving Obstacles & 90s Countdown",
+        width / 2,
+        height / 2 + 4
+      );
+
+      ctx.fillStyle = "#f59e0b";
+      ctx.font = "800 18px system-ui, sans-serif";
+      ctx.fillText("Click or press Enter to Start Level 2", width / 2, height / 2 + 52);
+      ctx.textAlign = "left";
+    } else if (gameState.screen === "VICTORY") {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.88)";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "900 48px system-ui, sans-serif";
+      ctx.fillText("VICTORY!", width / 2, height / 2 - 40);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 18px system-ui, sans-serif";
+      ctx.fillText(
+        `Arena Conquered!   Score: ${gameState.score}   •   Kills: ${gameState.kills}`,
+        width / 2,
+        height / 2 + 8
+      );
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 16px system-ui, sans-serif";
+      ctx.fillText("Click or press R to Play Again", width / 2, height / 2 + 52);
+      ctx.textAlign = "left";
+    } else if (gameState.screen === "GAME_OVER") {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.86)";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#ef4444";
       ctx.textAlign = "center";
       ctx.font = "800 44px system-ui, sans-serif";
-      ctx.fillText("GAME OVER", width / 2, height / 2 - 22);
+      ctx.fillText("GAME OVER", width / 2, height / 2 - 26);
 
       ctx.fillStyle = "#94a3b8";
       ctx.font = "600 18px system-ui, sans-serif";
       ctx.fillText(
-        `Score: ${gameState.score}   •   Kills: ${gameState.kills}   •   Click or press R to restart`,
+        `Level ${gameState.level} • Wave ${gameState.wave} • Score: ${gameState.score} • Kills: ${gameState.kills}`,
         width / 2,
-        height / 2 + 22
+        height / 2 + 16
       );
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 16px system-ui, sans-serif";
+      ctx.fillText("Click or press R to Restart", width / 2, height / 2 + 54);
       ctx.textAlign = "left";
     }
   }

@@ -1595,24 +1595,67 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Tactical grid inside arena
+    // Subtle metallic floor tiles & tactical grid inside arena
     const gridSize = 48;
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.055)";
+    const bounds = getArenaBounds();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
+    for (let x = bounds.left, col = 0; x < bounds.right; x += gridSize, col++) {
+      for (let y = bounds.top, row = 0; y < bounds.bottom; y += gridSize, row++) {
+        if ((col + row) % 2 === 0) {
+          ctx.fillRect(
+            x,
+            y,
+            Math.min(gridSize, bounds.right - x),
+            Math.min(gridSize, bounds.bottom - y)
+          );
+        }
+      }
+    }
+
+    ctx.strokeStyle =
+      gameState.level >= 2 ? "rgba(245, 158, 11, 0.06)" : "rgba(56, 189, 248, 0.055)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = ARENA_PADDING; x < width - ARENA_PADDING; x += gridSize) {
-      ctx.moveTo(x, ARENA_PADDING);
-      ctx.lineTo(x, height - ARENA_PADDING);
+    for (let x = bounds.left; x < bounds.right; x += gridSize) {
+      ctx.moveTo(x, bounds.top);
+      ctx.lineTo(x, bounds.bottom);
     }
-    for (let y = ARENA_PADDING; y < height - ARENA_PADDING; y += gridSize) {
-      ctx.moveTo(ARENA_PADDING, y);
-      ctx.lineTo(width - ARENA_PADDING, y);
+    for (let y = bounds.top; y < bounds.bottom; y += gridSize) {
+      ctx.moveTo(bounds.left, y);
+      ctx.lineTo(bounds.right, y);
     }
     ctx.stroke();
 
-    // Arena outer neon border (shifts in Level 2)
-    const bounds = getArenaBounds();
-    ctx.strokeStyle = gameState.level >= 2 ? "rgba(245, 158, 11, 0.45)" : "rgba(56, 189, 248, 0.35)";
+    // Decorative center-arena tactical sector ring
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle =
+      gameState.level >= 2 ? "rgba(245, 158, 11, 0.09)" : "rgba(56, 189, 248, 0.09)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 140, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.moveTo(Math.cos(a) * 125, Math.sin(a) * 125);
+      ctx.lineTo(Math.cos(a) * 155, Math.sin(a) * 155);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Double-layered neon arena border (shifts in Level 2)
+    ctx.strokeStyle =
+      gameState.level >= 2 ? "rgba(245, 158, 11, 0.16)" : "rgba(56, 189, 248, 0.16)";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(
+      bounds.left - 3,
+      bounds.top - 3,
+      bounds.right - bounds.left + 6,
+      bounds.bottom - bounds.top + 6
+    );
+    ctx.strokeStyle =
+      gameState.level >= 2 ? "rgba(245, 158, 11, 0.55)" : "rgba(56, 189, 248, 0.45)";
     ctx.lineWidth = 2;
     ctx.strokeRect(
       bounds.left,

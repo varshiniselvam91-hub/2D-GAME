@@ -108,6 +108,36 @@
 
   resetGame();
 
+  const ENEMY_TYPES = {
+    scout: {
+      type: "scout",
+      radius: 12,
+      speed: 170,
+      hp: 1,
+      damage: 12,
+      score: 15,
+      color: "#f59e0b",
+    },
+    soldier: {
+      type: "soldier",
+      radius: 15,
+      speed: 105,
+      hp: 2,
+      damage: 20,
+      score: 10,
+      color: "#ef4444",
+    },
+    brute: {
+      type: "brute",
+      radius: 22,
+      speed: 68,
+      hp: 5,
+      damage: 35,
+      score: 30,
+      color: "#a855f7",
+    },
+  };
+
   function spawnEnemy() {
     const zones = getSpawnZones();
     const zone = zones[Math.floor(Math.random() * zones.length)];
@@ -115,20 +145,26 @@
     const x = zone.id === "N" || zone.id === "S" ? zone.x + jitter : zone.x;
     const y = zone.id === "E" || zone.id === "W" ? zone.y + jitter : zone.y;
 
-    const difficulty = 1 + gameState.elapsed * 0.025;
-    const isFast = Math.random() < 0.28;
+    const difficulty = 1 + gameState.elapsed * 0.02;
+    const roll = Math.random();
+    const template =
+      roll < 0.28 ? ENEMY_TYPES.scout : roll < 0.85 ? ENEMY_TYPES.soldier : ENEMY_TYPES.brute;
 
     enemies.push({
       x,
       y,
-      radius: isFast ? 11 : 15,
-      speed: (isFast ? 155 : 98) * Math.min(difficulty, 2.3),
-      hp: isFast ? 1 : 2,
-      maxHp: isFast ? 1 : 2,
-      color: isFast ? "#f59e0b" : "#ef4444",
+      type: template.type,
+      radius: template.radius,
+      speed: template.speed * Math.min(difficulty, 2.1),
+      hp: template.hp,
+      maxHp: template.hp,
+      damage: template.damage,
+      score: template.score,
+      color: template.color,
+      angle: 0,
     });
 
-    spawnParticles(x, y, "#ef4444", 6);
+    spawnParticles(x, y, template.color, 6);
   }
 
   function spawnParticles(x, y, color, count = 8) {
@@ -272,6 +308,7 @@
       const dy = player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
 
+      e.angle = Math.atan2(dy, dx);
       e.x += (dx / dist) * e.speed * dt;
       e.y += (dy / dist) * e.speed * dt;
 
@@ -286,7 +323,7 @@
           if (e.hp <= 0) {
             spawnParticles(e.x, e.y, e.color, 14);
             enemies.splice(i, 1);
-            gameState.score += 10;
+            gameState.score += e.score;
             gameState.kills += 1;
             destroyed = true;
             break;
@@ -297,7 +334,7 @@
 
       // Enemy-player collision
       if (dist < player.radius + e.radius && player.invulnTimer <= 0) {
-        const damage = 20;
+        const damage = e.damage;
         player.hp = Math.max(0, player.hp - damage);
         player.invulnTimer = 0.55;
         gameState.damageFlash = 0.85;
@@ -565,16 +602,67 @@
       ctx.fill();
     }
 
-    // Enemies
+    // Enemies (distinct 2D arcade characters)
     for (const e of enemies) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(e.angle);
       ctx.fillStyle = e.color;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+      ctx.lineWidth = 1.8;
 
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      if (e.type === "scout") {
+        // Fast triangular dart
+        ctx.beginPath();
+        ctx.moveTo(e.radius + 2, 0);
+        ctx.lineTo(-e.radius, -e.radius * 0.85);
+        ctx.lineTo(-e.radius * 0.5, 0);
+        ctx.lineTo(-e.radius, e.radius * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (e.type === "brute") {
+        // Heavy armored octagon/tank
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner core
+        ctx.fillStyle = "#f3e8ff";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Soldier diamond hunter
+        ctx.beginPath();
+        ctx.moveTo(e.radius + 1, 0);
+        ctx.lineTo(0, -e.radius * 0.9);
+        ctx.lineTo(-e.radius, 0);
+        ctx.lineTo(0, e.radius * 0.9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Mini health bar for damaged multi-HP enemies
+      if (e.hp < e.maxHp) {
+        const bw = e.radius * 2;
+        const bh = 4;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+        ctx.fillRect(e.x - bw / 2, e.y - e.radius - 10, bw, bh);
+        ctx.fillStyle = e.color;
+        ctx.fillRect(e.x - bw / 2, e.y - e.radius - 10, bw * (e.hp / e.maxHp), bh);
+      }
     }
 
     // Player character (2D arcade unit)

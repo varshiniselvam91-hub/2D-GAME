@@ -198,19 +198,31 @@
   }
 
   function spawnEnemy() {
-    const difficulty = 1 + gameState.elapsed * 0.02;
-    const roll = Math.random();
-    const template =
-      roll < 0.28 ? ENEMY_TYPES.scout : roll < 0.85 ? ENEMY_TYPES.soldier : ENEMY_TYPES.brute;
+    const difficulty = 1 + (gameState.wave - 1) * 0.08;
+    let template = ENEMY_TYPES.soldier;
+
+    if (gameState.wave === 1) {
+      // Level 1 Wave 1: basic enemies only for comfortable learning
+      template = ENEMY_TYPES.soldier;
+    } else if (gameState.wave === 2) {
+      // Wave 2: introduce fast scouts alongside soldiers
+      template = Math.random() < 0.3 ? ENEMY_TYPES.scout : ENEMY_TYPES.soldier;
+    } else {
+      // Wave 3+: full enemy variety
+      const roll = Math.random();
+      template =
+        roll < 0.28 ? ENEMY_TYPES.scout : roll < 0.85 ? ENEMY_TYPES.soldier : ENEMY_TYPES.brute;
+    }
 
     const { x, y } = getSafeSpawnPosition(template.radius);
+    const waveSpeedScale = gameState.wave === 1 ? 0.85 : Math.min(difficulty, 2.0);
 
     enemies.push({
       x,
       y,
       type: template.type,
       radius: template.radius,
-      speed: template.speed * Math.min(difficulty, 2.1),
+      speed: template.speed * waveSpeedScale,
       hp: template.hp,
       maxHp: template.hp,
       damage: template.damage,
@@ -707,7 +719,7 @@
     ctx.fillStyle = "#38bdf8";
     ctx.textAlign = "center";
     ctx.font = "800 14px system-ui, sans-serif";
-    ctx.fillText("ARENA SURVIVOR", cx, barY - 4);
+    ctx.fillText("ARENA SURVIVOR  •  LVL 1", cx, barY - 4);
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "700 16px system-ui, sans-serif";
@@ -741,11 +753,17 @@
     ctx.textAlign = "left";
     ctx.fillText(`DMG ${player.damage}   •   SPD ${player.speed}   •   MAX HP ${player.maxHp}`, 48, height - 10);
 
-    // Bottom-center controls hint
-    ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+    // Bottom-center controls / Level 1 onboarding hint
+    ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
     ctx.font = "500 12px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("WASD / Arrows: Move   •   Mouse: Aim & Fire", cx, height - 10);
+    let hintText = "WASD / Arrows: Move   •   Auto-Fires at Nearby Enemies (or Hold Click)";
+    if (gameState.wave === 1 && gameState.elapsed < 8) {
+      hintText = "Move with WASD or Arrow Keys — your unit auto-fires at nearby enemies!";
+    } else if (gameState.wave === 1) {
+      hintText = "Defeat all enemies in the wave to unlock your first upgrade!";
+    }
+    ctx.fillText(hintText, cx, height - 10);
     ctx.textAlign = "left";
   }
 

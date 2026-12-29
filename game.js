@@ -136,6 +136,7 @@
   // Input state
   const keys = new Set();
   const mouse = { x: width / 2, y: height / 2, down: false };
+  const touchState = { active: false, id: null, startX: 0, startY: 0, dx: 0, dy: 0 };
 
   window.addEventListener("keydown", (e) => {
     AudioEngine.unlock();
@@ -268,6 +269,76 @@
   window.addEventListener("mouseup", () => {
     mouse.down = false;
   });
+
+  // Mobile Touch Controls (Virtual Joystick + Menu Tap)
+  canvas.addEventListener(
+    "touchstart",
+    (e) => {
+      e.preventDefault();
+      AudioEngine.unlock();
+      AudioEngine.startMusic();
+      const t = e.changedTouches[0];
+      if (!t) return;
+
+      if (gameState.screen !== "PLAYING") {
+        // Forward tap to menu/HUD buttons
+        window.dispatchEvent(
+          new MouseEvent("mousedown", { clientX: t.clientX, clientY: t.clientY })
+        );
+        return;
+      }
+
+      if (!touchState.active) {
+        touchState.active = true;
+        touchState.id = t.identifier;
+        touchState.startX = t.clientX;
+        touchState.startY = t.clientY;
+        touchState.dx = 0;
+        touchState.dy = 0;
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener(
+    "touchmove",
+    (e) => {
+      e.preventDefault();
+      if (!touchState.active) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchState.id) {
+          const rawDx = t.clientX - touchState.startX;
+          const rawDy = t.clientY - touchState.startY;
+          const dist = Math.hypot(rawDx, rawDy);
+          const maxR = 50;
+          if (dist > maxR) {
+            touchState.dx = (rawDx / dist) * maxR;
+            touchState.dy = (rawDy / dist) * maxR;
+          } else {
+            touchState.dx = rawDx;
+            touchState.dy = rawDy;
+          }
+          break;
+        }
+      }
+    },
+    { passive: false }
+  );
+
+  function endTouch(e) {
+    for (const t of e.changedTouches) {
+      if (t.identifier === touchState.id) {
+        touchState.active = false;
+        touchState.id = null;
+        touchState.dx = 0;
+        touchState.dy = 0;
+        break;
+      }
+    }
+  }
+
+  canvas.addEventListener("touchend", endTouch);
+  canvas.addEventListener("touchcancel", endTouch);
 
   // Enemy spawn areas (4 perimeter portals: Top, Right, Bottom, Left)
   function getSpawnZones() {
@@ -1084,6 +1155,11 @@
     if (keys.has("s") || keys.has("arrowdown")) moveY += 1;
     if (keys.has("a") || keys.has("arrowleft")) moveX -= 1;
     if (keys.has("d") || keys.has("arrowright")) moveX += 1;
+
+    if (touchState.active) {
+      moveX = touchState.dx / 50;
+      moveY = touchState.dy / 50;
+    }
 
     let targetVx = 0;
     let targetVy = 0;
@@ -2372,6 +2448,30 @@
     }
 
     drawHUD();
+
+    // Virtual Joystick overlay on touch
+    if (touchState.active && gameState.screen === "PLAYING") {
+      ctx.save();
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.fillStyle = "rgba(15, 23, 42, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(touchState.startX, touchState.startY, 50, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(56, 189, 248, 0.75)";
+      ctx.beginPath();
+      ctx.arc(
+        touchState.startX + touchState.dx,
+        touchState.startY + touchState.dy,
+        20,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.restore();
+    }
 
     if (gameState.screen === "MENU") {
       ctx.fillStyle = "rgba(6, 8, 14, 0.86)";

@@ -101,6 +101,8 @@
       score: 0,
       kills: 0,
       wave: 1,
+      enemiesToSpawn: 5,
+      waveClearTimer: 0,
       elapsed: 0,
       spawnTimer: 0.6,
       damageFlash: 0,
@@ -260,7 +262,6 @@
     if (gameState.over) return;
 
     gameState.elapsed += dt;
-    gameState.wave = 1 + Math.floor(gameState.elapsed / 20);
 
     // Player movement
     let moveX = 0;
@@ -346,12 +347,26 @@
       }
     }
 
-    // Enemy spawning
-    const spawnInterval = Math.max(0.28, 1.25 - gameState.elapsed * 0.015);
-    gameState.spawnTimer -= dt;
-    if (gameState.spawnTimer <= 0) {
-      spawnEnemy();
-      gameState.spawnTimer = spawnInterval;
+    // Wave-based enemy spawning
+    if (gameState.enemiesToSpawn > 0) {
+      const spawnInterval = Math.max(0.28, 1.15 - gameState.wave * 0.08);
+      gameState.spawnTimer -= dt;
+      if (gameState.spawnTimer <= 0) {
+        spawnEnemy();
+        gameState.enemiesToSpawn -= 1;
+        gameState.spawnTimer = spawnInterval;
+      }
+    } else if (enemies.length === 0) {
+      if (gameState.waveClearTimer <= 0) {
+        gameState.waveClearTimer = 1.6;
+      } else {
+        gameState.waveClearTimer -= dt;
+        if (gameState.waveClearTimer <= 0) {
+          gameState.wave += 1;
+          gameState.enemiesToSpawn = 5 + (gameState.wave - 1) * 3;
+          gameState.spawnTimer = 0.4;
+        }
+      }
     }
 
     // Update bullets
@@ -855,6 +870,17 @@
     }
 
     drawHUD();
+
+    if (!gameState.over && gameState.waveClearTimer > 0) {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.95)";
+      ctx.textAlign = "center";
+      ctx.font = "800 28px system-ui, sans-serif";
+      ctx.fillText(`WAVE ${gameState.wave} CLEARED!`, width / 2, height / 2 - 60);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 15px system-ui, sans-serif";
+      ctx.fillText(`Preparing Wave ${gameState.wave + 1}...`, width / 2, height / 2 - 34);
+      ctx.textAlign = "left";
+    }
 
     if (gameState.over) {
       ctx.fillStyle = "rgba(6, 8, 14, 0.82)";

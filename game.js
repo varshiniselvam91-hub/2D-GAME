@@ -22,11 +22,32 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
+  // Persistent Settings
+  const SETTINGS_KEY = "arenaSurvivorSettings";
+  const settings = (() => {
+    const defaults = { soundEnabled: true, musicVolume: 0.5, graphics: "HIGH" };
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+      return saved ? { ...defaults, ...saved } : defaults;
+    } catch {
+      return defaults;
+    }
+  })();
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   // Web Audio API Sound & Music Engine
   const AudioEngine = (() => {
     let ctx = null;
     let masterGain = null;
-    let enabled = true;
+    let enabled = settings.soundEnabled;
+    let musicVolume = settings.musicVolume;
     let musicTimer = null;
     let noteIndex = 0;
     const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 98, 130.81];
@@ -50,10 +71,18 @@
 
     function toggle() {
       enabled = !enabled;
+      settings.soundEnabled = enabled;
+      saveSettings();
       if (masterGain && ctx) {
         masterGain.gain.setTargetAtTime(enabled ? 0.35 : 0, ctx.currentTime, 0.03);
       }
       return enabled;
+    }
+
+    function setMusicVolume(vol) {
+      musicVolume = Math.max(0, Math.min(1, vol));
+      settings.musicVolume = musicVolume;
+      saveSettings();
     }
 
     function isEnabled() {
@@ -80,17 +109,18 @@
     function startMusic() {
       if (musicTimer) return;
       musicTimer = setInterval(() => {
-        if (!enabled || !ctx || gameState.screen !== "PLAYING") return;
+        if (!enabled || musicVolume <= 0 || !ctx || gameState.screen !== "PLAYING") return;
         const freq = bassNotes[noteIndex % bassNotes.length];
         noteIndex++;
-        playTone(freq, 0.22, "triangle", 0.09, freq * 0.98);
+        playTone(freq, 0.22, "triangle", 0.14 * musicVolume, freq * 0.98);
       }, 260);
     }
 
     return {
       unlock,
       toggle,
-      isEnabled,
+      setMusicVolume,
+      isEnabled: () => enabled,
       startMusic,
       playShoot: () => playTone(620, 0.09, "square", 0.12, 220),
       playHit: () => playTone(180, 0.08, "sawtooth", 0.12, 90),
@@ -165,7 +195,38 @@
       return;
     }
     if (gameState.screen === "MENU") {
-      startGame();
+      const sBtn = getMenuSettingsButtonRect();
+      if (
+        e.clientX >= sBtn.x &&
+        e.clientX <= sBtn.x + sBtn.w &&
+        e.clientY >= sBtn.y &&
+        e.clientY <= sBtn.y + sBtn.h
+      ) {
+        gameState.settingsReturnTo = "MENU";
+        gameState.screen = "SETTINGS";
+      } else {
+        startGame();
+      }
+    } else if (gameState.screen === "SETTINGS") {
+      const btns = getSettingsButtonRects();
+      for (let i = 0; i < btns.length; i++) {
+        const b = btns[i];
+        if (e.clientX >= b.x && e.clientX <= b.x + b.w && e.clientY >= b.y && e.clientY <= b.y + b.h) {
+          if (i === 0) {
+            AudioEngine.toggle();
+          } else if (i === 1) {
+            const steps = [0, 0.25, 0.5, 0.75, 1.0];
+            const idx = steps.findIndex((v) => Math.abs(v - settings.musicVolume) < 0.05);
+            AudioEngine.setMusicVolume(steps[(idx + 1) % steps.length]);
+          } else if (i === 2) {
+            settings.graphics = settings.graphics === "HIGH" ? "LOW" : "HIGH";
+            saveSettings();
+          } else if (i === 3) {
+            gameState.screen = gameState.settingsReturnTo || "MENU";
+          }
+          break;
+        }
+      }
     } else if (gameState.screen === "UPGRADE") {
       const cards = getUpgradeCardRects();
       for (let i = 0; i < cards.length; i++) {
@@ -181,8 +242,11 @@
         const b = btns[i];
         if (e.clientX >= b.x && e.clientX <= b.x + b.w && e.clientY >= b.y && e.clientY <= b.y + b.h) {
           if (i === 0) gameState.screen = "PLAYING";
-          else if (i === 1) startGame();
-          else if (i === 2) resetGame("MENU");
+          else if (i === 1) {
+            gameState.settingsReturnTo = "PAUSED";
+            gameState.screen = "SETTINGS";
+          } else if (i === 2) startGame();
+          else if (i === 3) resetGame("MENU");
           break;
         }
       }
@@ -791,15 +855,33 @@
     ];
   }
 
+  function getMenuSettingsButtonRect() {
+    return { x: width / 2 - 110, y: height / 2 + 86, w: 220, h: 42 };
+  }
+
+  function getSettingsButtonRects() {
+    const w = 280;
+    const h = 44;
+    const gap = 14;
+    const startY = height / 2 - 70;
+    return [
+      { x: width / 2 - w / 2, y: startY, w, h },
+      { x: width / 2 - w / 2, y: startY + (h + gap), w, h },
+      { x: width / 2 - w / 2, y: startY + (h + gap) * 2, w, h },
+      { x: width / 2 - w / 2, y: startY + (h + gap) * 3 + 8, w, h },
+    ];
+  }
+
   function getPauseButtonRects() {
     const w = 220;
     const h = 44;
-    const gap = 14;
-    const startY = height / 2 - 30;
+    const gap = 12;
+    const startY = height / 2 - 48;
     return [
       { label: "RESUME", x: width / 2 - w / 2, y: startY, w, h },
-      { label: "RESTART", x: width / 2 - w / 2, y: startY + (h + gap), w, h },
-      { label: "MAIN MENU", x: width / 2 - w / 2, y: startY + (h + gap) * 2, w, h },
+      { label: "SETTINGS", x: width / 2 - w / 2, y: startY + (h + gap), w, h },
+      { label: "RESTART", x: width / 2 - w / 2, y: startY + (h + gap) * 2, w, h },
+      { label: "MAIN MENU", x: width / 2 - w / 2, y: startY + (h + gap) * 3, w, h },
     ];
   }
 
@@ -1628,16 +1710,18 @@
     // Subtle metallic floor tiles & tactical grid inside arena
     const gridSize = 48;
     const bounds = getArenaBounds();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
-    for (let x = bounds.left, col = 0; x < bounds.right; x += gridSize, col++) {
-      for (let y = bounds.top, row = 0; y < bounds.bottom; y += gridSize, row++) {
-        if ((col + row) % 2 === 0) {
-          ctx.fillRect(
-            x,
-            y,
-            Math.min(gridSize, bounds.right - x),
-            Math.min(gridSize, bounds.bottom - y)
-          );
+    if (settings.graphics === "HIGH") {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
+      for (let x = bounds.left, col = 0; x < bounds.right; x += gridSize, col++) {
+        for (let y = bounds.top, row = 0; y < bounds.bottom; y += gridSize, row++) {
+          if ((col + row) % 2 === 0) {
+            ctx.fillRect(
+              x,
+              y,
+              Math.min(gridSize, bounds.right - x),
+              Math.min(gridSize, bounds.bottom - y)
+            );
+          }
         }
       }
     }
@@ -2311,6 +2395,47 @@
       ctx.fillStyle = "#f8fafc";
       ctx.font = "800 18px system-ui, sans-serif";
       ctx.fillText("START GAME", width / 2, height / 2 + 55);
+
+      const sBtn = getMenuSettingsButtonRect();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.95)";
+      ctx.fillRect(sBtn.x, sBtn.y, sBtn.w, sBtn.h);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sBtn.x, sBtn.y, sBtn.w, sBtn.h);
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 16px system-ui, sans-serif";
+      ctx.fillText("SETTINGS", width / 2, sBtn.y + 27);
+      ctx.textAlign = "left";
+    } else if (gameState.screen === "SETTINGS") {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.88)";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "900 38px system-ui, sans-serif";
+      ctx.fillText("SETTINGS", width / 2, height / 2 - 105);
+
+      const labels = [
+        `SOUND: ${settings.soundEnabled ? "ON" : "OFF"}`,
+        `MUSIC VOLUME: ${Math.round(settings.musicVolume * 100)}%`,
+        `GRAPHICS: ${settings.graphics}`,
+        "BACK",
+      ];
+      const btns = getSettingsButtonRects();
+      for (let i = 0; i < btns.length; i++) {
+        const b = btns[i];
+        const hovered =
+          mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h;
+        ctx.fillStyle = hovered ? "#0284c7" : "rgba(15, 23, 42, 0.95)";
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = hovered ? "#e0f2fe" : "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = hovered ? 2 : 1.5;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 15px system-ui, sans-serif";
+        ctx.fillText(labels[i], width / 2, b.y + 28);
+      }
       ctx.textAlign = "left";
     } else if (gameState.screen === "PAUSED") {
       ctx.fillStyle = "rgba(6, 8, 14, 0.82)";
@@ -2390,8 +2515,11 @@
         const b = btns[i];
         if (e.clientX >= b.x && e.clientX <= b.x + b.w && e.clientY >= b.y && e.clientY <= b.y + b.h) {
           if (i === 0) gameState.screen = "PLAYING";
-          else if (i === 1) startGame();
-          else if (i === 2) resetGame("MENU");
+          else if (i === 1) {
+            gameState.settingsReturnTo = "PAUSED";
+            gameState.screen = "SETTINGS";
+          } else if (i === 2) startGame();
+          else if (i === 3) resetGame("MENU");
           break;
         }
       }

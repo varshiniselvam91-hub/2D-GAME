@@ -263,6 +263,7 @@
       apply: () => {
         player.maxHp += 25;
         player.hp = Math.min(player.maxHp, player.hp + 25);
+        player.displayHp = player.hp;
       },
     },
   ];
@@ -733,6 +734,12 @@
     ctx.fillStyle = "#f59e0b";
     ctx.textAlign = "right";
     ctx.fillText(`${gameState.kills}`, rightX, barY + 14);
+
+    // Bottom-left active player stats
+    ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`DMG ${player.damage}   •   SPD ${player.speed}   •   MAX HP ${player.maxHp}`, 48, height - 10);
 
     // Bottom-center controls hint
     ctx.fillStyle = "rgba(148, 163, 184, 0.55)";

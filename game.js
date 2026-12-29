@@ -202,6 +202,7 @@
   // Game state
   let player;
   let bullets;
+  let enemyBullets;
   let enemies;
   let obstacles;
   let particles;
@@ -232,6 +233,7 @@
       invulnTimer: 0,
     };
     bullets = [];
+    enemyBullets = [];
     enemies = [];
     obstacles = [];
     particles = [];
@@ -265,6 +267,7 @@
     gameState.spawnTimer = 0.5;
     gameState.screen = "PLAYING";
     bullets = [];
+    enemyBullets = [];
     enemies = [];
     initLevel2Obstacles();
   }
@@ -384,6 +387,7 @@
       angle: 0,
       hitFlash: 0,
       attackAnim: 0,
+      fireCooldown: 1.5 + Math.random(),
       animPhase: Math.random() * Math.PI * 2,
     });
 
@@ -777,10 +781,40 @@
       const dx = player.x - e.x;
       const dy = player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
+      const nx = dx / dist;
+      const ny = dy / dist;
 
       e.angle = Math.atan2(dy, dx);
-      e.x += (dx / dist) * e.speed * dt;
-      e.y += (dy / dist) * e.speed * dt;
+
+      // Unique movement & attack behaviours per enemy type
+      if (e.type === "scout") {
+        // Scout: weaves and dashes faster when within 180px
+        const dashMult = dist < 180 ? 1.45 : 1.0;
+        const weave = Math.sin(gameState.elapsed * 7 + e.animPhase) * 0.35;
+        e.x += (nx - ny * weave) * e.speed * dashMult * dt;
+        e.y += (ny + nx * weave) * e.speed * dashMult * dt;
+      } else if (e.type === "brute") {
+        // Brute: heavy advance + fires plasma orb every 2.4s when in range
+        e.x += nx * e.speed * dt;
+        e.y += ny * e.speed * dt;
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0 && dist < 360) {
+          e.fireCooldown = 2.4;
+          e.attackAnim = 1;
+          enemyBullets.push({
+            x: e.x + nx * (e.radius + 4),
+            y: e.y + ny * (e.radius + 4),
+            vx: nx * 240,
+            vy: ny * 240,
+            radius: 6,
+            damage: 15,
+          });
+        }
+      } else {
+        // Soldier: steady direct pursuit
+        e.x += nx * e.speed * dt;
+        e.y += ny * e.speed * dt;
+      }
 
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt * 6);
       if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 5);
@@ -846,6 +880,54 @@
           life: 0.75,
           maxLife: 0.75,
         });
+        if (player.hp <= 0) {
+          gameState.screen = "GAME_OVER";
+        }
+      }
+    }
+
+    // Update enemy projectiles (Brute plasma orbs)
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+      const eb = enemyBullets[i];
+      eb.x += eb.vx * dt;
+      eb.y += eb.vy * dt;
+
+      let removed = false;
+      for (const obs of obstacles) {
+        if (
+          eb.x + eb.radius > obs.x - obs.w / 2 &&
+          eb.x - eb.radius < obs.x + obs.w / 2 &&
+          eb.y + eb.radius > obs.y - obs.h / 2 &&
+          eb.y - eb.radius < obs.y + obs.h / 2
+        ) {
+          spawnParticles(eb.x, eb.y, "#c084fc", 5);
+          enemyBullets.splice(i, 1);
+          removed = true;
+          break;
+        }
+      }
+      if (removed) continue;
+
+      if (eb.x < bounds.left || eb.x > bounds.right || eb.y < bounds.top || eb.y > bounds.bottom) {
+        enemyBullets.splice(i, 1);
+        continue;
+      }
+
+      if (Math.hypot(eb.x - player.x, eb.y - player.y) < eb.radius + player.radius && player.invulnTimer <= 0) {
+        player.hp = Math.max(0, player.hp - eb.damage);
+        player.invulnTimer = 0.55;
+        gameState.damageFlash = 0.85;
+        gameState.shakeTimer = 0.2;
+        AudioEngine.playDamage();
+        spawnParticles(player.x, player.y, "#c084fc", 10);
+        floatingTexts.push({
+          x: player.x,
+          y: player.y - player.radius - 8,
+          text: `-${eb.damage}`,
+          life: 0.75,
+          maxLife: 0.75,
+        });
+        enemyBullets.splice(i, 1);
         if (player.hp <= 0) {
           gameState.screen = "GAME_OVER";
         }
@@ -1151,6 +1233,17 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Enemy projectiles (Brute plasma orbs)
+    for (const eb of enemyBullets) {
+      ctx.fillStyle = "#c084fc";
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, eb.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#f3e8ff";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
 
     // Bullets
     ctx.fillStyle = "#38bdf8";

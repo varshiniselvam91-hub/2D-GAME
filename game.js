@@ -382,6 +382,9 @@
       score: template.score,
       color: template.color,
       angle: 0,
+      hitFlash: 0,
+      attackAnim: 0,
+      animPhase: Math.random() * Math.PI * 2,
     });
 
     spawnParticles(x, y, template.color, 6);
@@ -779,6 +782,9 @@
       e.x += (dx / dist) * e.speed * dt;
       e.y += (dy / dist) * e.speed * dt;
 
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt * 6);
+      if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt * 5);
+
       // Enemy-obstacle collision
       for (const obs of obstacles) {
         resolveCircleRect(e, obs);
@@ -791,6 +797,7 @@
         if (Math.hypot(b.x - e.x, b.y - e.y) < b.radius + e.radius) {
           bullets.splice(j, 1);
           e.hp -= b.damage;
+          e.hitFlash = 1;
           spawnParticles(b.x, b.y, e.color, 5);
           if (e.hp <= 0) {
             AudioEngine.playDefeat();
@@ -825,6 +832,7 @@
       // Enemy-player collision
       if (dist < player.radius + e.radius && player.invulnTimer <= 0) {
         const damage = e.damage;
+        e.attackAnim = 1;
         player.hp = Math.max(0, player.hp - damage);
         player.invulnTimer = 0.55;
         gameState.damageFlash = 0.85;
@@ -1152,14 +1160,19 @@
       ctx.fill();
     }
 
-    // Enemies (distinct 2D arcade characters)
+    // Enemies (distinct 2D arcade characters with movement, attack & damage animations)
     for (const e of enemies) {
+      const movePulse = 1 + Math.sin(now * (e.type === "scout" ? 0.018 : 0.01) + e.animPhase) * 0.06;
+      const hitScale = 1 + e.hitFlash * 0.18 + e.attackAnim * 0.25;
+      const totalScale = movePulse * hitScale;
+
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(e.angle);
-      ctx.fillStyle = e.color;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
-      ctx.lineWidth = 1.8;
+      ctx.scale(totalScale, totalScale);
+      ctx.fillStyle = e.hitFlash > 0.35 ? "#ffffff" : e.color;
+      ctx.strokeStyle = e.attackAnim > 0.2 ? "#fef08a" : "rgba(255, 255, 255, 0.45)";
+      ctx.lineWidth = e.attackAnim > 0.2 ? 2.6 : 1.8;
 
       if (e.type === "scout") {
         // Fast triangular dart

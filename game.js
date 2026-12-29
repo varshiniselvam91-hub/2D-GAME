@@ -16,14 +16,99 @@
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
+  // Web Audio API Sound & Music Engine
+  const AudioEngine = (() => {
+    let ctx = null;
+    let masterGain = null;
+    let enabled = true;
+    let musicTimer = null;
+    let noteIndex = 0;
+    const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 98, 130.81];
+
+    function init() {
+      if (ctx) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      ctx = new AudioCtx();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = enabled ? 0.35 : 0;
+      masterGain.connect(ctx.destination);
+    }
+
+    function unlock() {
+      init();
+      if (ctx && ctx.state === "suspended") {
+        ctx.resume();
+      }
+    }
+
+    function toggle() {
+      enabled = !enabled;
+      if (masterGain && ctx) {
+        masterGain.gain.setTargetAtTime(enabled ? 0.35 : 0, ctx.currentTime, 0.03);
+      }
+      return enabled;
+    }
+
+    function isEnabled() {
+      return enabled;
+    }
+
+    function playTone(freq, duration, type = "sine", volume = 0.2, slideTo = null) {
+      if (!enabled || !ctx || !masterGain) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(volume, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    }
+
+    function startMusic() {
+      if (musicTimer) return;
+      musicTimer = setInterval(() => {
+        if (!enabled || !ctx || gameState.screen !== "PLAYING") return;
+        const freq = bassNotes[noteIndex % bassNotes.length];
+        noteIndex++;
+        playTone(freq, 0.22, "triangle", 0.09, freq * 0.98);
+      }, 260);
+    }
+
+    return {
+      unlock,
+      toggle,
+      isEnabled,
+      startMusic,
+      playShoot: () => playTone(620, 0.09, "square", 0.12, 220),
+      playHit: () => playTone(180, 0.08, "sawtooth", 0.12, 90),
+      playDefeat: () => playTone(320, 0.16, "triangle", 0.18, 120),
+      playDamage: () => playTone(140, 0.22, "sawtooth", 0.25, 65),
+      playUpgrade: () => {
+        playTone(440, 0.12, "sine", 0.18, 660);
+        setTimeout(() => playTone(660, 0.18, "sine", 0.18, 880), 90);
+      },
+    };
+  })();
+
   // Input state
   const keys = new Set();
   const mouse = { x: width / 2, y: height / 2, down: false };
 
   window.addEventListener("keydown", (e) => {
+    AudioEngine.unlock();
     const key = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
       e.preventDefault();
+    }
+    if (key === "m") {
+      AudioEngine.toggle();
     }
     keys.add(key);
 
@@ -51,7 +136,21 @@
   });
 
   window.addEventListener("mousedown", (e) => {
+    AudioEngine.unlock();
+    AudioEngine.startMusic();
     mouse.down = true;
+
+    // Check Sound On/Off button in HUD
+    const soundBtn = getSoundButtonRect();
+    if (
+      e.clientX >= soundBtn.x &&
+      e.clientX <= soundBtn.x + soundBtn.w &&
+      e.clientY >= soundBtn.y &&
+      e.clientY <= soundBtn.y + soundBtn.h
+    ) {
+      AudioEngine.toggle();
+      return;
+    }
     if (gameState.screen === "MENU") {
       startGame();
     } else if (gameState.screen === "UPGRADE") {
@@ -393,6 +492,15 @@
     ];
   }
 
+  function getSoundButtonRect() {
+    return {
+      x: width - 138,
+      y: 78,
+      w: 90,
+      h: 24,
+    };
+  }
+
   function getRestartButtonRect() {
     return {
       x: width / 2 - 110,
@@ -405,6 +513,7 @@
   function applyUpgrade(index) {
     if (gameState.screen !== "UPGRADE" || !UPGRADE_OPTIONS[index]) return;
     UPGRADE_OPTIONS[index].apply();
+    AudioEngine.playUpgrade();
     gameState.wave += 1;
     const baseCount = gameState.level === 1 ? 5 : 8;
     const perWave = gameState.level === 1 ? 3 : 4;
@@ -434,14 +543,18 @@
     const dist = Math.hypot(dx, dy) || 1;
     const speed = 600;
 
+    const muzzleX = player.x + (dx / dist) * (player.radius + 8);
+    const muzzleY = player.y + (dy / dist) * (player.radius + 8);
     bullets.push({
-      x: player.x + (dx / dist) * (player.radius + 6),
-      y: player.y + (dy / dist) * (player.radius + 6),
+      x: muzzleX,
+      y: muzzleY,
       vx: (dx / dist) * speed,
       vy: (dy / dist) * speed,
       radius: 4.5,
       damage: player.damage,
     });
+    spawnParticles(muzzleX, muzzleY, "#38bdf8", 3);
+    AudioEngine.playShoot();
   }
 
   function update(dt) {
@@ -494,6 +607,20 @@
 
     player.x += player.vx * dt;
     player.y += player.vy * dt;
+
+    // Subtle movement thruster trail particles
+    if ((player.vx !== 0 || player.vy !== 0) && Math.random() < 0.35) {
+      particles.push({
+        x: player.x - Math.cos(player.angle) * player.radius,
+        y: player.y - Math.sin(player.angle) * player.radius,
+        vx: -player.vx * 0.15 + (Math.random() - 0.5) * 20,
+        vy: -player.vy * 0.15 + (Math.random() - 0.5) * 20,
+        life: 0.2,
+        maxLife: 0.2,
+        radius: 2,
+        color: "#38bdf8",
+      });
+    }
 
     // Clamp player inside shifting arena bounds and slide cleanly along walls
     const bounds = getArenaBounds();
@@ -654,6 +781,7 @@
           e.hp -= b.damage;
           spawnParticles(b.x, b.y, e.color, 5);
           if (e.hp <= 0) {
+            AudioEngine.playDefeat();
             spawnParticles(e.x, e.y, e.color, 16);
             shockwaves.push({
               x: e.x,
@@ -689,6 +817,7 @@
         player.invulnTimer = 0.55;
         gameState.damageFlash = 0.85;
         gameState.shakeTimer = 0.2;
+        AudioEngine.playDamage();
         spawnParticles(player.x, player.y, "#ef4444", 14);
         floatingTexts.push({
           x: player.x,
@@ -927,6 +1056,20 @@
     ctx.fillStyle = "#f59e0b";
     ctx.textAlign = "right";
     ctx.fillText(`${gameState.kills}`, rightX, barY + 14);
+
+    // Sound On/Off toggle button
+    const sBtn = getSoundButtonRect();
+    const sHover =
+      mouse.x >= sBtn.x && mouse.x <= sBtn.x + sBtn.w && mouse.y >= sBtn.y && mouse.y <= sBtn.y + sBtn.h;
+    ctx.fillStyle = sHover ? "rgba(30, 41, 59, 0.95)" : "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(sBtn.x, sBtn.y, sBtn.w, sBtn.h);
+    ctx.strokeStyle = AudioEngine.isEnabled() ? "rgba(56, 189, 248, 0.45)" : "rgba(239, 68, 68, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sBtn.x, sBtn.y, sBtn.w, sBtn.h);
+    ctx.fillStyle = AudioEngine.isEnabled() ? "#38bdf8" : "#f87171";
+    ctx.font = "700 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(AudioEngine.isEnabled() ? "SOUND: ON" : "SOUND: OFF", sBtn.x + sBtn.w / 2, sBtn.y + 16);
 
     // Bottom-left active player stats
     ctx.fillStyle = "rgba(148, 163, 184, 0.75)";

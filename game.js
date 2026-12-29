@@ -70,8 +70,13 @@
     player = {
       x: width / 2,
       y: height / 2,
-      radius: 16,
-      speed: 270,
+      vx: 0,
+      vy: 0,
+      radius: 18,
+      width: 36,
+      height: 36,
+      speed: 280,
+      angle: 0,
       hp: 100,
       maxHp: 100,
       fireCooldown: 0,
@@ -164,9 +169,16 @@
 
     if (moveX !== 0 || moveY !== 0) {
       const len = Math.hypot(moveX, moveY);
-      player.x += (moveX / len) * player.speed * dt;
-      player.y += (moveY / len) * player.speed * dt;
+      player.vx = (moveX / len) * player.speed;
+      player.vy = (moveY / len) * player.speed;
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+    } else {
+      player.vx = 0;
+      player.vy = 0;
     }
+
+    player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
 
     // Clamp player inside arena bounds
     const pad = ARENA_PADDING + player.radius + 6;
@@ -490,25 +502,57 @@
       ctx.stroke();
     }
 
-    // Player
-    const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    // Player character (2D arcade unit)
+    const isMoving = player.vx !== 0 || player.vy !== 0;
     ctx.save();
     ctx.translate(player.x, player.y);
-    ctx.rotate(angle);
 
-    // Aiming barrel
-    ctx.fillStyle = "#cbd5e1";
-    ctx.fillRect(6, -4, player.radius + 7, 8);
-
-    // Player body
-    ctx.fillStyle = player.invulnTimer > 0 ? "#bae6fd" : "#38bdf8";
+    // High-visibility outer aura
+    const aura = ctx.createRadialGradient(0, 0, player.radius * 0.4, 0, 0, player.radius * 2.1);
+    aura.addColorStop(0, "rgba(56, 189, 248, 0.28)");
+    aura.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+    ctx.arc(0, 0, player.radius * 2.1, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.rotate(player.angle);
+
+    // Thruster flame when moving
+    if (isMoving) {
+      const flicker = 6 + Math.sin(now * 0.04) * 4;
+      ctx.fillStyle = "#f59e0b";
+      ctx.beginPath();
+      ctx.moveTo(-player.radius + 2, -6);
+      ctx.lineTo(-player.radius - 10 - flicker, 0);
+      ctx.lineTo(-player.radius + 2, 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Front cannon barrel
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(6, -4, player.radius + 8, 8);
+
+    // Armored hull (chevron/fighter shape)
+    ctx.fillStyle = player.invulnTimer > 0 ? "#bae6fd" : "#0ea5e9";
     ctx.strokeStyle = "#e0f2fe";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(player.radius + 2, 0);
+    ctx.lineTo(-player.radius + 4, -player.radius + 2);
+    ctx.lineTo(-player.radius + 9, 0);
+    ctx.lineTo(-player.radius + 4, player.radius - 2);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
+
+    // Glowing cockpit core
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(2, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
 
     drawHUD();

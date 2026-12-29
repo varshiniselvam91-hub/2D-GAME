@@ -226,6 +226,7 @@
       displayHp: 100,
       fireCooldown: 0,
       fireRate: 0.2,
+      recoil: 0,
       damage: 1,
       attackRange: 360,
       invulnTimer: 0,
@@ -561,6 +562,7 @@
       damage: player.damage,
     });
     spawnParticles(muzzleX, muzzleY, "#38bdf8", 3);
+    player.recoil = 1;
     AudioEngine.playShoot();
   }
 
@@ -663,6 +665,9 @@
 
     if (player.invulnTimer > 0) {
       player.invulnTimer -= dt;
+    }
+    if (player.recoil > 0) {
+      player.recoil = Math.max(0, player.recoil - dt * 8);
     }
 
     // Smoothly catch up trailing HP bar
@@ -1210,10 +1215,14 @@
       }
     }
 
-    // Player character (2D arcade unit)
-    const isMoving = player.vx !== 0 || player.vy !== 0;
+    // Player character (2D arcade unit with idle, walking & attack animations)
+    const isMoving = Math.hypot(player.vx, player.vy) > 15;
+    const idleScale = isMoving ? 1 : 1 + Math.sin(now * 0.005) * 0.035;
+    const walkBob = isMoving ? Math.sin(now * 0.022) * 1.8 : 0;
+    const recoilOffset = player.recoil * 6;
+
     ctx.save();
-    ctx.translate(player.x, player.y);
+    ctx.translate(player.x, player.y + walkBob);
 
     // Subtle auto-attack range indicator
     ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
@@ -1234,10 +1243,11 @@
     ctx.fill();
 
     ctx.rotate(player.angle);
+    ctx.scale(idleScale, idleScale);
 
-    // Thruster flame when moving
+    // Walking animation: twin thruster flames
     if (isMoving) {
-      const flicker = 6 + Math.sin(now * 0.04) * 4;
+      const flicker = 6 + Math.sin(now * 0.045) * 4;
       ctx.fillStyle = "#f59e0b";
       ctx.beginPath();
       ctx.moveTo(-player.radius + 2, -6);
@@ -1247,9 +1257,15 @@
       ctx.fill();
     }
 
-    // Front cannon barrel
+    // Attack animation: recoiling front cannon barrel + muzzle glow
     ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(6, -4, player.radius + 8, 8);
+    ctx.fillRect(6 - recoilOffset, -4, player.radius + 8, 8);
+    if (player.recoil > 0.2) {
+      ctx.fillStyle = `rgba(56, 189, 248, ${player.recoil * 0.85})`;
+      ctx.beginPath();
+      ctx.arc(player.radius + 15 - recoilOffset, 0, 5 * player.recoil, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Armored hull (chevron/fighter shape)
     ctx.fillStyle = player.invulnTimer > 0 ? "#bae6fd" : "#0ea5e9";
@@ -1264,8 +1280,8 @@
     ctx.fill();
     ctx.stroke();
 
-    // Glowing cockpit core
-    ctx.fillStyle = "#ffffff";
+    // Glowing cockpit core (pulses gently when idle)
+    ctx.fillStyle = isMoving ? "#ffffff" : `rgba(255, 255, 255, ${0.75 + Math.sin(now * 0.006) * 0.25})`;
     ctx.beginPath();
     ctx.arc(2, 0, 5, 0, Math.PI * 2);
     ctx.fill();

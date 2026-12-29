@@ -78,6 +78,7 @@
   let player;
   let bullets;
   let enemies;
+  let obstacles;
   let particles;
   let shockwaves;
   let floatingTexts;
@@ -106,16 +107,19 @@
     };
     bullets = [];
     enemies = [];
+    obstacles = [];
     particles = [];
     shockwaves = [];
     floatingTexts = [];
     gameState = {
       score: 0,
       kills: 0,
+      level: 1,
       wave: 1,
       enemiesToSpawn: 5,
       upgradePending: false,
       elapsed: 0,
+      levelTimer: 0,
       spawnTimer: 0.6,
       damageFlash: 0,
       shakeTimer: 0,
@@ -198,24 +202,31 @@
   }
 
   function spawnEnemy() {
-    const difficulty = 1 + (gameState.wave - 1) * 0.08;
+    const difficulty = 1 + (gameState.wave - 1) * 0.08 + (gameState.level - 1) * 0.25;
     let template = ENEMY_TYPES.soldier;
 
-    if (gameState.wave === 1) {
+    if (gameState.level === 1 && gameState.wave === 1) {
       // Level 1 Wave 1: basic enemies only for comfortable learning
       template = ENEMY_TYPES.soldier;
-    } else if (gameState.wave === 2) {
+    } else if (gameState.level === 1 && gameState.wave === 2) {
       // Wave 2: introduce fast scouts alongside soldiers
       template = Math.random() < 0.3 ? ENEMY_TYPES.scout : ENEMY_TYPES.soldier;
     } else {
-      // Wave 3+: full enemy variety
+      // Wave 3+ & Level 2: full challenging enemy variety
       const roll = Math.random();
+      const scoutChance = gameState.level >= 2 ? 0.35 : 0.28;
+      const soldierCap = gameState.level >= 2 ? 0.72 : 0.85;
       template =
-        roll < 0.28 ? ENEMY_TYPES.scout : roll < 0.85 ? ENEMY_TYPES.soldier : ENEMY_TYPES.brute;
+        roll < scoutChance
+          ? ENEMY_TYPES.scout
+          : roll < soldierCap
+          ? ENEMY_TYPES.soldier
+          : ENEMY_TYPES.brute;
     }
 
     const { x, y } = getSafeSpawnPosition(template.radius);
-    const waveSpeedScale = gameState.wave === 1 ? 0.85 : Math.min(difficulty, 2.0);
+    const waveSpeedScale =
+      gameState.level === 1 && gameState.wave === 1 ? 0.85 : Math.min(difficulty, 2.2);
 
     enemies.push({
       x,
@@ -296,12 +307,45 @@
     }));
   }
 
+  function getArenaBounds() {
+    const shift =
+      gameState.level >= 2 ? Math.sin(gameState.elapsed * 0.85) * 14 : 0;
+    const pad = ARENA_PADDING + Math.max(0, shift);
+    return {
+      left: pad,
+      right: width - pad,
+      top: pad,
+      bottom: height - pad,
+    };
+  }
+
+  function initLevel2Obstacles() {
+    obstacles = [
+      { x: width * 0.28, y: height * 0.3, w: 72, h: 24, vx: 95, vy: 45 },
+      { x: width * 0.72, y: height * 0.3, w: 24, h: 72, vx: -60, vy: 95 },
+      { x: width * 0.28, y: height * 0.7, w: 24, h: 72, vx: 75, vy: -85 },
+      { x: width * 0.72, y: height * 0.7, w: 72, h: 24, vx: -95, vy: -55 },
+    ];
+  }
+
   function applyUpgrade(index) {
     if (!gameState.upgradePending || !UPGRADE_OPTIONS[index]) return;
     UPGRADE_OPTIONS[index].apply();
     gameState.upgradePending = false;
-    gameState.wave += 1;
-    gameState.enemiesToSpawn = 5 + (gameState.wave - 1) * 3;
+
+    if (gameState.level === 1 && gameState.wave >= 3) {
+      // Advance to Level 2
+      gameState.level = 2;
+      gameState.wave = 1;
+      gameState.enemiesToSpawn = 8;
+      gameState.levelTimer = 90;
+      initLevel2Obstacles();
+    } else {
+      gameState.wave += 1;
+      const baseCount = gameState.level === 1 ? 5 : 8;
+      const perWave = gameState.level === 1 ? 3 : 4;
+      gameState.enemiesToSpawn = baseCount + (gameState.wave - 1) * perWave;
+    }
     gameState.spawnTimer = 0.4;
   }
 
@@ -340,6 +384,13 @@
     if (gameState.over || gameState.upgradePending) return;
 
     gameState.elapsed += dt;
+    if (gameState.level >= 2) {
+      gameState.levelTimer = Math.max(0, gameState.levelTimer - dt);
+      if (gameState.levelTimer <= 0) {
+        gameState.over = true;
+        return;
+      }
+    }
 
     // Player movement
     let moveX = 0;
@@ -368,11 +419,12 @@
     player.x += player.vx * dt;
     player.y += player.vy * dt;
 
-    // Clamp player inside arena bounds and slide cleanly along walls
-    const minX = ARENA_PADDING + player.radius + 6;
-    const maxX = width - ARENA_PADDING - player.radius - 6;
-    const minY = ARENA_PADDING + player.radius + 6;
-    const maxY = height - ARENA_PADDING - player.radius - 6;
+    // Clamp player inside shifting arena bounds and slide cleanly along walls
+    const bounds = getArenaBounds();
+    const minX = bounds.left + player.radius + 6;
+    const maxX = bounds.right - player.radius - 6;
+    const minY = bounds.top + player.radius + 6;
+    const maxY = bounds.bottom - player.radius - 6;
 
     if (player.x < minX) {
       player.x = minX;
@@ -439,17 +491,69 @@
       mouse.down = false;
     }
 
+    // Update moving obstacles (Level 2)
+    for (const obs of obstacles) {
+      obs.x += obs.vx * dt;
+      obs.y += obs.vy * dt;
+
+      if (obs.x - obs.w / 2 < bounds.left + 8) {
+        obs.x = bounds.left + 8 + obs.w / 2;
+        obs.vx = Math.abs(obs.vx);
+      } else if (obs.x + obs.w / 2 > bounds.right - 8) {
+        obs.x = bounds.right - 8 - obs.w / 2;
+        obs.vx = -Math.abs(obs.vx);
+      }
+
+      if (obs.y - obs.h / 2 < bounds.top + 8) {
+        obs.y = bounds.top + 8 + obs.h / 2;
+        obs.vy = Math.abs(obs.vy);
+      } else if (obs.y + obs.h / 2 > bounds.bottom - 8) {
+        obs.y = bounds.bottom - 8 - obs.h / 2;
+        obs.vy = -Math.abs(obs.vy);
+      }
+
+      // Player-obstacle collision
+      const closestX = Math.max(obs.x - obs.w / 2, Math.min(player.x, obs.x + obs.w / 2));
+      const closestY = Math.max(obs.y - obs.h / 2, Math.min(player.y, obs.y + obs.h / 2));
+      const dx = player.x - closestX;
+      const dy = player.y - closestY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < player.radius) {
+        const overlap = player.radius - dist;
+        const nx = dist > 0 ? dx / dist : 0;
+        const ny = dist > 0 ? dy / dist : -1;
+        player.x += nx * overlap;
+        player.y += ny * overlap;
+      }
+    }
+
     // Update bullets
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
+      let hitObstacle = false;
+      for (const obs of obstacles) {
+        if (
+          b.x + b.radius > obs.x - obs.w / 2 &&
+          b.x - b.radius < obs.x + obs.w / 2 &&
+          b.y + b.radius > obs.y - obs.h / 2 &&
+          b.y - b.radius < obs.y + obs.h / 2
+        ) {
+          spawnParticles(b.x, b.y, "#38bdf8", 4);
+          bullets.splice(i, 1);
+          hitObstacle = true;
+          break;
+        }
+      }
+      if (hitObstacle) continue;
+
       if (
-        b.x < ARENA_PADDING ||
-        b.x > width - ARENA_PADDING ||
-        b.y < ARENA_PADDING ||
-        b.y > height - ARENA_PADDING
+        b.x < bounds.left ||
+        b.x > bounds.right ||
+        b.y < bounds.top ||
+        b.y > bounds.bottom
       ) {
         bullets.splice(i, 1);
       }
@@ -582,14 +686,15 @@
     }
     ctx.stroke();
 
-    // Arena outer neon border
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+    // Arena outer neon border (shifts in Level 2)
+    const bounds = getArenaBounds();
+    ctx.strokeStyle = gameState.level >= 2 ? "rgba(245, 158, 11, 0.45)" : "rgba(56, 189, 248, 0.35)";
     ctx.lineWidth = 2;
     ctx.strokeRect(
-      ARENA_PADDING,
-      ARENA_PADDING,
-      width - ARENA_PADDING * 2,
-      height - ARENA_PADDING * 2
+      bounds.left,
+      bounds.top,
+      bounds.right - bounds.left,
+      bounds.bottom - bounds.top
     );
 
     // Corner brackets
@@ -716,14 +821,15 @@
     ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
     ctx.strokeRect(cx - 125, hudTop - 22, 250, 48);
 
-    ctx.fillStyle = "#38bdf8";
+    ctx.fillStyle = gameState.level >= 2 ? "#f59e0b" : "#38bdf8";
     ctx.textAlign = "center";
     ctx.font = "800 14px system-ui, sans-serif";
-    ctx.fillText("ARENA SURVIVOR  •  LVL 1", cx, barY - 4);
+    ctx.fillText(`ARENA SURVIVOR  •  LVL ${gameState.level}`, cx, barY - 4);
 
-    ctx.fillStyle = "#f8fafc";
+    const timerVal = gameState.level >= 2 ? gameState.levelTimer : gameState.elapsed;
+    ctx.fillStyle = gameState.level >= 2 && gameState.levelTimer <= 20 ? "#ef4444" : "#f8fafc";
     ctx.font = "700 16px system-ui, sans-serif";
-    ctx.fillText(formatTime(gameState.elapsed), cx, barY + 15);
+    ctx.fillText(formatTime(timerVal), cx, barY + 15);
 
     // Top-right: Score & Kills
     const rightX = width - 48;
@@ -775,6 +881,15 @@
     }
 
     drawArenaBackground(now);
+
+    // Moving obstacles (Level 2)
+    for (const obs of obstacles) {
+      ctx.fillStyle = "rgba(30, 41, 59, 0.92)";
+      ctx.fillRect(obs.x - obs.w / 2, obs.y - obs.h / 2, obs.w, obs.h);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(obs.x - obs.w / 2, obs.y - obs.h / 2, obs.w, obs.h);
+    }
 
     // Shockwaves (enemy defeat rings)
     for (const sw of shockwaves) {

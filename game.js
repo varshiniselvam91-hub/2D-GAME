@@ -118,7 +118,14 @@
     }
     keys.add(key);
 
-    if (gameState.screen === "MENU" && (key === "enter" || key === " ")) {
+    if (key === "escape" || key === "p") {
+      if (gameState.screen === "PLAYING") {
+        gameState.screen = "PAUSED";
+        mouse.down = false;
+      } else if (gameState.screen === "PAUSED") {
+        gameState.screen = "PLAYING";
+      }
+    } else if (gameState.screen === "MENU" && (key === "enter" || key === " ")) {
       startGame();
     } else if (gameState.screen === "UPGRADE" && ["1", "2", "3"].includes(key)) {
       applyUpgrade(Number(key) - 1);
@@ -165,6 +172,17 @@
         const c = cards[i];
         if (e.clientX >= c.x && e.clientX <= c.x + c.w && e.clientY >= c.y && e.clientY <= c.y + c.h) {
           applyUpgrade(i);
+          break;
+        }
+      }
+    } else if (gameState.screen === "PAUSED") {
+      const btns = getPauseButtonRects();
+      for (let i = 0; i < btns.length; i++) {
+        const b = btns[i];
+        if (e.clientX >= b.x && e.clientX <= b.x + b.w && e.clientY >= b.y && e.clientY <= b.y + b.h) {
+          if (i === 0) gameState.screen = "PLAYING";
+          else if (i === 1) startGame();
+          else if (i === 2) resetGame("MENU");
           break;
         }
       }
@@ -770,6 +788,18 @@
       { x: width * 0.72, y: height * 0.3, w: 24, h: 72, vx: -60, vy: 95 },
       { x: width * 0.28, y: height * 0.7, w: 24, h: 72, vx: 75, vy: -85 },
       { x: width * 0.72, y: height * 0.7, w: 72, h: 24, vx: -95, vy: -55 },
+    ];
+  }
+
+  function getPauseButtonRects() {
+    const w = 220;
+    const h = 44;
+    const gap = 14;
+    const startY = height / 2 - 30;
+    return [
+      { label: "RESUME", x: width / 2 - w / 2, y: startY, w, h },
+      { label: "RESTART", x: width / 2 - w / 2, y: startY + (h + gap), w, h },
+      { label: "MAIN MENU", x: width / 2 - w / 2, y: startY + (h + gap) * 2, w, h },
     ];
   }
 
@@ -2282,6 +2312,30 @@
       ctx.font = "800 18px system-ui, sans-serif";
       ctx.fillText("START GAME", width / 2, height / 2 + 55);
       ctx.textAlign = "left";
+    } else if (gameState.screen === "PAUSED") {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.82)";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "900 42px system-ui, sans-serif";
+      ctx.fillText("PAUSED", width / 2, height / 2 - 70);
+
+      const btns = getPauseButtonRects();
+      for (const b of btns) {
+        const hovered =
+          mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h;
+        ctx.fillStyle = hovered ? "#0284c7" : "rgba(15, 23, 42, 0.95)";
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = hovered ? "#e0f2fe" : "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = hovered ? 2 : 1.5;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "800 16px system-ui, sans-serif";
+        ctx.fillText(b.label, width / 2, b.y + 28);
+      }
+      ctx.textAlign = "left";
     } else if (gameState.screen === "WAVE_COMPLETE") {
       ctx.fillStyle = "rgba(6, 8, 14, 0.45)";
       ctx.fillRect(0, 0, width, height);
@@ -2330,6 +2384,17 @@
         ctx.fillText(opt.desc, c.x + c.w / 2, c.y + 100);
       }
       ctx.textAlign = "left";
+    } else if (gameState.screen === "PAUSED") {
+      const btns = getPauseButtonRects();
+      for (let i = 0; i < btns.length; i++) {
+        const b = btns[i];
+        if (e.clientX >= b.x && e.clientX <= b.x + b.w && e.clientY >= b.y && e.clientY <= b.y + b.h) {
+          if (i === 0) gameState.screen = "PLAYING";
+          else if (i === 1) startGame();
+          else if (i === 2) resetGame("MENU");
+          break;
+        }
+      }
     } else if (gameState.screen === "LEVEL_COMPLETE") {
       ctx.fillStyle = "rgba(6, 8, 14, 0.86)";
       ctx.fillRect(0, 0, width, height);

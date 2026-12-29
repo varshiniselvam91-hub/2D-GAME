@@ -138,17 +138,55 @@
     },
   };
 
-  function spawnEnemy() {
-    const zones = getSpawnZones();
-    const zone = zones[Math.floor(Math.random() * zones.length)];
-    const jitter = (Math.random() - 0.5) * 60;
-    const x = zone.id === "N" || zone.id === "S" ? zone.x + jitter : zone.x;
-    const y = zone.id === "E" || zone.id === "W" ? zone.y + jitter : zone.y;
+  function getSafeSpawnPosition(radius) {
+    const minDistFromPlayer = 180;
+    const inset = ARENA_PADDING + radius + 10;
+    let bestPos = { x: inset, y: inset };
+    let bestDist = -1;
 
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const side = Math.floor(Math.random() * 4);
+      let x = 0;
+      let y = 0;
+
+      if (side === 0) {
+        // Top edge
+        x = inset + Math.random() * Math.max(1, width - inset * 2);
+        y = inset;
+      } else if (side === 1) {
+        // Right edge
+        x = width - inset;
+        y = inset + Math.random() * Math.max(1, height - inset * 2);
+      } else if (side === 2) {
+        // Bottom edge
+        x = inset + Math.random() * Math.max(1, width - inset * 2);
+        y = height - inset;
+      } else {
+        // Left edge
+        x = inset;
+        y = inset + Math.random() * Math.max(1, height - inset * 2);
+      }
+
+      const dist = Math.hypot(x - player.x, y - player.y);
+      if (dist >= minDistFromPlayer) {
+        return { x, y };
+      }
+      if (dist > bestDist) {
+        bestDist = dist;
+        bestPos = { x, y };
+      }
+    }
+
+    return bestPos;
+  }
+
+  function spawnEnemy() {
     const difficulty = 1 + gameState.elapsed * 0.02;
     const roll = Math.random();
     const template =
       roll < 0.28 ? ENEMY_TYPES.scout : roll < 0.85 ? ENEMY_TYPES.soldier : ENEMY_TYPES.brute;
+
+    const { x, y } = getSafeSpawnPosition(template.radius);
 
     enemies.push({
       x,

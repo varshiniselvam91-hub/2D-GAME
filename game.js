@@ -66,7 +66,15 @@
     } else if (gameState.screen === "LEVEL_COMPLETE") {
       startLevel2();
     } else if (gameState.screen === "GAME_OVER" || gameState.screen === "VICTORY") {
-      startGame();
+      const btn = getRestartButtonRect();
+      if (
+        e.clientX >= btn.x &&
+        e.clientX <= btn.x + btn.w &&
+        e.clientY >= btn.y &&
+        e.clientY <= btn.y + btn.h
+      ) {
+        startGame();
+      }
     }
   });
 
@@ -383,6 +391,15 @@
       { x: width * 0.28, y: height * 0.7, w: 24, h: 72, vx: 75, vy: -85 },
       { x: width * 0.72, y: height * 0.7, w: 72, h: 24, vx: -95, vy: -55 },
     ];
+  }
+
+  function getRestartButtonRect() {
+    return {
+      x: width / 2 - 110,
+      y: height / 2 + 42,
+      w: 220,
+      h: 46,
+    };
   }
 
   function applyUpgrade(index) {
@@ -1235,9 +1252,18 @@
         height / 2 + 8
       );
 
-      ctx.fillStyle = "#38bdf8";
-      ctx.font = "700 16px system-ui, sans-serif";
-      ctx.fillText("Click or press R to Play Again", width / 2, height / 2 + 52);
+      const btn = getRestartButtonRect();
+      const hovered =
+        mouse.x >= btn.x && mouse.x <= btn.x + btn.w && mouse.y >= btn.y && mouse.y <= btn.y + btn.h;
+      ctx.fillStyle = hovered ? "#0284c7" : "#0ea5e9";
+      ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 17px system-ui, sans-serif";
+      ctx.fillText("PLAY AGAIN", width / 2, btn.y + 29);
       ctx.textAlign = "left";
     } else if (gameState.screen === "GAME_OVER") {
       ctx.fillStyle = "rgba(6, 8, 14, 0.86)";
@@ -1253,11 +1279,21 @@
       ctx.fillText(
         `Level ${gameState.level} • Wave ${gameState.wave} • Score: ${gameState.score} • Kills: ${gameState.kills}`,
         width / 2,
-        height / 2 + 16
+        height / 2 + 14
       );
-      ctx.fillStyle = "#38bdf8";
-      ctx.font = "700 16px system-ui, sans-serif";
-      ctx.fillText("Click or press R to Restart", width / 2, height / 2 + 54);
+
+      const btn = getRestartButtonRect();
+      const hovered =
+        mouse.x >= btn.x && mouse.x <= btn.x + btn.w && mouse.y >= btn.y && mouse.y <= btn.y + btn.h;
+      ctx.fillStyle = hovered ? "#0284c7" : "#0ea5e9";
+      ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 17px system-ui, sans-serif";
+      ctx.fillText("RESTART GAME", width / 2, btn.y + 29);
       ctx.textAlign = "left";
     }
   }

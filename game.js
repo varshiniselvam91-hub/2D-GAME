@@ -414,10 +414,12 @@
   }
 
   function startGame() {
+    mouse.down = false;
     resetGame("PLAYING");
   }
 
   function startLevel2() {
+    mouse.down = false;
     gameState.level = 2;
     gameState.wave = 1;
     gameState.enemiesToSpawn = 8;
@@ -976,6 +978,7 @@
 
   function applyUpgrade(index) {
     if (gameState.screen !== "UPGRADE" || !UPGRADE_OPTIONS[index]) return;
+    mouse.down = false;
     UPGRADE_OPTIONS[index].apply();
     AudioEngine.playUpgrade();
     gameState.wave += 1;

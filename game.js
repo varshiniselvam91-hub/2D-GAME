@@ -21,8 +21,12 @@
   const mouse = { x: width / 2, y: height / 2, down: false };
 
   window.addEventListener("keydown", (e) => {
-    keys.add(e.key.toLowerCase());
-    if (gameState.over && (e.key === "r" || e.key === "R" || e.key === " ")) {
+    const key = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+      e.preventDefault();
+    }
+    keys.add(key);
+    if (gameState.over && (key === "r" || key === " ")) {
       resetGame();
     }
   });
@@ -75,7 +79,8 @@
       radius: 18,
       width: 36,
       height: 36,
-      speed: 280,
+      speed: 300,
+      accel: 18,
       angle: 0,
       hp: 100,
       maxHp: 100,
@@ -167,23 +172,48 @@
     if (keys.has("a") || keys.has("arrowleft")) moveX -= 1;
     if (keys.has("d") || keys.has("arrowright")) moveX += 1;
 
+    let targetVx = 0;
+    let targetVy = 0;
     if (moveX !== 0 || moveY !== 0) {
       const len = Math.hypot(moveX, moveY);
-      player.vx = (moveX / len) * player.speed;
-      player.vy = (moveY / len) * player.speed;
-      player.x += player.vx * dt;
-      player.y += player.vy * dt;
-    } else {
+      targetVx = (moveX / len) * player.speed;
+      targetVy = (moveY / len) * player.speed;
+    }
+
+    // Frame-rate independent smooth acceleration & deceleration
+    const blend = 1 - Math.exp(-player.accel * dt);
+    player.vx += (targetVx - player.vx) * blend;
+    player.vy += (targetVy - player.vy) * blend;
+
+    if (Math.abs(player.vx) < 0.5) player.vx = 0;
+    if (Math.abs(player.vy) < 0.5) player.vy = 0;
+
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    // Clamp player inside arena bounds and slide cleanly along walls
+    const minX = ARENA_PADDING + player.radius + 6;
+    const maxX = width - ARENA_PADDING - player.radius - 6;
+    const minY = ARENA_PADDING + player.radius + 6;
+    const maxY = height - ARENA_PADDING - player.radius - 6;
+
+    if (player.x < minX) {
+      player.x = minX;
       player.vx = 0;
+    } else if (player.x > maxX) {
+      player.x = maxX;
+      player.vx = 0;
+    }
+
+    if (player.y < minY) {
+      player.y = minY;
+      player.vy = 0;
+    } else if (player.y > maxY) {
+      player.y = maxY;
       player.vy = 0;
     }
 
     player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
-
-    // Clamp player inside arena bounds
-    const pad = ARENA_PADDING + player.radius + 6;
-    player.x = Math.max(pad, Math.min(width - pad, player.x));
-    player.y = Math.max(pad, Math.min(height - pad, player.y));
 
     if (player.invulnTimer > 0) {
       player.invulnTimer -= dt;

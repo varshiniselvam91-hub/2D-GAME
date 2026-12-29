@@ -205,6 +205,7 @@
   let enemyBullets;
   let enemies;
   let obstacles;
+  let powerUps;
   let particles;
   let shockwaves;
   let floatingTexts;
@@ -231,11 +232,14 @@
       damage: 1,
       attackRange: 360,
       invulnTimer: 0,
+      shieldTimer: 0,
+      boostTimer: 0,
     };
     bullets = [];
     enemyBullets = [];
     enemies = [];
     obstacles = [];
+    powerUps = [];
     particles = [];
     shockwaves = [];
     floatingTexts = [];
@@ -250,6 +254,7 @@
       elapsed: 0,
       levelTimer: 0,
       spawnTimer: 0.6,
+      powerUpTimer: 10,
       damageFlash: 0,
       shakeTimer: 0,
     };
@@ -455,6 +460,29 @@
     }
 
     return bestPos;
+  }
+
+  const POWERUP_TYPES = [
+    { type: "heal", label: "+30 HP", symbol: "+", color: "#22c55e" },
+    { type: "shield", label: "SHIELD 6s", symbol: "S", color: "#38bdf8" },
+    { type: "boost", label: "ATK BOOST 6s", symbol: "⚡", color: "#f59e0b" },
+  ];
+
+  function spawnPowerUp() {
+    const bounds = getArenaBounds();
+    const pad = 60;
+    const x = bounds.left + pad + Math.random() * Math.max(1, bounds.right - bounds.left - pad * 2);
+    const y = bounds.top + pad + Math.random() * Math.max(1, bounds.bottom - bounds.top - pad * 2);
+    const t = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
+    powerUps.push({
+      x,
+      y,
+      radius: 14,
+      type: t.type,
+      label: t.label,
+      symbol: t.symbol,
+      color: t.color,
+    });
   }
 
   function spawnBoss() {
@@ -804,7 +832,7 @@
       vx: (dx / dist) * speed,
       vy: (dy / dist) * speed,
       radius: 4.5,
-      damage: player.damage,
+      damage: player.damage + (player.boostTimer > 0 ? 1 : 0),
     });
     spawnParticles(muzzleX, muzzleY, "#38bdf8", 3);
     player.recoil = 1;
@@ -1013,6 +1041,12 @@
     if (player.invulnTimer > 0) {
       player.invulnTimer -= dt;
     }
+    if (player.shieldTimer > 0) {
+      player.shieldTimer = Math.max(0, player.shieldTimer - dt);
+    }
+    if (player.boostTimer > 0) {
+      player.boostTimer = Math.max(0, player.boostTimer - dt);
+    }
     if (player.recoil > 0) {
       player.recoil = Math.max(0, player.recoil - dt * 8);
     }
@@ -1028,14 +1062,46 @@
     }
 
     // Shooting (manual mouse fire or automatic attack on nearby enemies)
+    const activeFireRate = player.boostTimer > 0 ? player.fireRate * 0.55 : player.fireRate;
     player.fireCooldown -= dt;
     if (player.fireCooldown <= 0) {
       if (mouse.down) {
         shootAt(mouse.x, mouse.y);
-        player.fireCooldown = player.fireRate;
+        player.fireCooldown = activeFireRate;
       } else if (nearestEnemy) {
         shootAt(nearestEnemy.x, nearestEnemy.y);
-        player.fireCooldown = player.fireRate;
+        player.fireCooldown = activeFireRate;
+      }
+    }
+
+    // Power-up spawning & collection
+    gameState.powerUpTimer -= dt;
+    if (gameState.powerUpTimer <= 0 && powerUps.length < 2) {
+      spawnPowerUp();
+      gameState.powerUpTimer = 12;
+    }
+    for (let i = powerUps.length - 1; i >= 0; i--) {
+      const pu = powerUps[i];
+      if (Math.hypot(player.x - pu.x, player.y - pu.y) < player.radius + pu.radius) {
+        if (pu.type === "heal") {
+          player.hp = Math.min(player.maxHp, player.hp + 30);
+          player.displayHp = player.hp;
+        } else if (pu.type === "shield") {
+          player.shieldTimer = 6;
+        } else if (pu.type === "boost") {
+          player.boostTimer = 6;
+        }
+        AudioEngine.playUpgrade();
+        spawnParticles(pu.x, pu.y, pu.color, 12);
+        floatingTexts.push({
+          x: pu.x,
+          y: pu.y - 12,
+          text: pu.label,
+          color: pu.color,
+          life: 0.85,
+          maxLife: 0.85,
+        });
+        powerUps.splice(i, 1);
       }
     }
 
@@ -1412,7 +1478,7 @@
       if (destroyed) continue;
 
       // Enemy-player collision
-      if (dist < player.radius + e.radius && player.invulnTimer <= 0) {
+      if (dist < player.radius + e.radius && player.invulnTimer <= 0 && player.shieldTimer <= 0) {
         const damage = e.damage;
         e.attackAnim = 1;
         player.hp = Math.max(0, player.hp - damage);
@@ -1461,7 +1527,11 @@
         continue;
       }
 
-      if (Math.hypot(eb.x - player.x, eb.y - player.y) < eb.radius + player.radius && player.invulnTimer <= 0) {
+      if (
+        Math.hypot(eb.x - player.x, eb.y - player.y) < eb.radius + player.radius &&
+        player.invulnTimer <= 0 &&
+        player.shieldTimer <= 0
+      ) {
         player.hp = Math.max(0, player.hp - eb.damage);
         player.invulnTimer = 0.55;
         gameState.damageFlash = 0.85;
@@ -1668,6 +1738,32 @@
     ctx.fillStyle = hpRatio > 0.6 ? "#22c55e" : hpRatio > 0.3 ? "#f59e0b" : "#ef4444";
     ctx.fillRect(barX, barY, barW * hpRatio, barH);
 
+    // Active power-up duration badges (below top-left HP panel)
+    let puY = hudTop + 34;
+    if (player.shieldTimer > 0) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(barX - 8, puY, 130, 22);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(barX - 8, puY, 130, 22);
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 11px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`SHIELD  ${player.shieldTimer.toFixed(1)}s`, barX, puY + 15);
+      puY += 28;
+    }
+    if (player.boostTimer > 0) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(barX - 8, puY, 130, 22);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(barX - 8, puY, 130, 22);
+      ctx.fillStyle = "#f59e0b";
+      ctx.font = "700 11px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`BOOST   ${player.boostTimer.toFixed(1)}s`, barX, puY + 15);
+    }
+
     // Top-center: Arcade Title & Survival Timer
     const cx = width / 2;
     ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
@@ -1774,6 +1870,29 @@
     }
 
     drawArenaBackground(now);
+
+    // Power-ups inside the arena
+    for (const pu of powerUps) {
+      const pulse = 1 + Math.sin(now * 0.006) * 0.1;
+      ctx.save();
+      ctx.translate(pu.x, pu.y);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.beginPath();
+      ctx.arc(0, 0, pu.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = pu.color;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = pu.color;
+      ctx.font = "800 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(pu.symbol, 0, 1);
+      ctx.restore();
+    }
+    ctx.textBaseline = "alphabetic";
 
     // Moving obstacles (Level 2)
     for (const obs of obstacles) {
@@ -2014,7 +2133,14 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // High-visibility outer aura
+    // High-visibility outer aura (or active Shield ring)
+    if (player.shieldTimer > 0) {
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, player.radius + 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     const aura = ctx.createRadialGradient(0, 0, player.radius * 0.4, 0, 0, player.radius * 2.1);
     aura.addColorStop(0, "rgba(56, 189, 248, 0.28)");
     aura.addColorStop(1, "rgba(56, 189, 248, 0)");

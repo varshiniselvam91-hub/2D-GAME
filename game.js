@@ -11,6 +11,12 @@
     height = window.innerHeight;
     canvas.width = width;
     canvas.height = height;
+
+    if (player && gameState) {
+      const bounds = getArenaBounds();
+      player.x = Math.max(bounds.left + player.radius + 6, Math.min(bounds.right - player.radius - 6, player.x));
+      player.y = Math.max(bounds.top + player.radius + 6, Math.min(bounds.bottom - player.radius - 6, player.y));
+    }
   }
 
   window.addEventListener("resize", resizeCanvas);
@@ -381,6 +387,7 @@
   }
 
   function spawnParticles(x, y, color, count = 8) {
+    if (particles.length > 150) return;
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 60 + Math.random() * 150;

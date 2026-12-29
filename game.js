@@ -302,6 +302,15 @@
       score: 30,
       color: "#a855f7",
     },
+    boss: {
+      type: "boss",
+      radius: 34,
+      speed: 60,
+      hp: 28,
+      damage: 40,
+      score: 150,
+      color: "#ec4899",
+    },
   };
 
   function getSafeSpawnPosition(radius) {
@@ -327,6 +336,108 @@
         // Bottom edge
         x = inset + Math.random() * Math.max(1, width - inset * 2);
         y = height - inset;
+      } else if (e.type === "boss") {
+        // Boss: steady advance + alternating Radial Nova & 3-shot Spread
+        e.x += nx * e.speed * dt;
+        e.y += ny * e.speed * dt;
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          e.fireCooldown = 2.1;
+          e.attackAnim = 1;
+          if (e.attackPattern % 2 === 0) {
+            // Pattern 1: 8-way Radial Nova
+            for (let k = 0; k < 8; k++) {
+              const a = (k * Math.PI * 2) / 8 + gameState.elapsed;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 210,
+                vy: Math.sin(a) * 210,
+                radius: 6.5,
+                damage: 15,
+              });
+            }
+          } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+            // Pattern 2: 3-shot Targeted Spread
+            const baseAngle = Math.atan2(dy, dx);
+            for (const offset of [-0.25, 0, 0.25]) {
+              const a = baseAngle + offset;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 270,
+                vy: Math.sin(a) * 270,
+                radius: 6.5,
+                damage: 18,
+              });
+            }
+          }
+          e.attackPattern += 1;
+        }
+      } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // Left edge
         x = inset;
@@ -344,6 +455,31 @@
     }
 
     return bestPos;
+  }
+
+  function spawnBoss() {
+    const t = ENEMY_TYPES.boss;
+    const { x, y } = getSafeSpawnPosition(t.radius);
+    const bossHp = t.hp + (gameState.level - 1) * 14;
+    enemies.push({
+      x,
+      y,
+      type: t.type,
+      radius: t.radius,
+      speed: t.speed,
+      hp: bossHp,
+      maxHp: bossHp,
+      damage: t.damage,
+      score: t.score,
+      color: t.color,
+      angle: 0,
+      hitFlash: 0,
+      attackAnim: 0,
+      fireCooldown: 1.8,
+      attackPattern: 0,
+      animPhase: 0,
+    });
+    spawnParticles(x, y, t.color, 20);
   }
 
   function spawnEnemy() {
@@ -483,6 +619,108 @@
         const overlap = circle.radius - dist;
         circle.x += (dx / dist) * overlap;
         circle.y += (dy / dist) * overlap;
+      } else if (e.type === "boss") {
+        // Boss: steady advance + alternating Radial Nova & 3-shot Spread
+        e.x += nx * e.speed * dt;
+        e.y += ny * e.speed * dt;
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          e.fireCooldown = 2.1;
+          e.attackAnim = 1;
+          if (e.attackPattern % 2 === 0) {
+            // Pattern 1: 8-way Radial Nova
+            for (let k = 0; k < 8; k++) {
+              const a = (k * Math.PI * 2) / 8 + gameState.elapsed;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 210,
+                vy: Math.sin(a) * 210,
+                radius: 6.5,
+                damage: 15,
+              });
+            }
+          } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+            // Pattern 2: 3-shot Targeted Spread
+            const baseAngle = Math.atan2(dy, dx);
+            for (const offset of [-0.25, 0, 0.25]) {
+              const a = baseAngle + offset;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 270,
+                vy: Math.sin(a) * 270,
+                radius: 6.5,
+                damage: 18,
+              });
+            }
+          }
+          e.attackPattern += 1;
+        }
+      } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // Center is inside rect; push out along shortest axis
         const leftPen = circle.x - (rect.x - halfW);
@@ -579,7 +817,109 @@
       if (gameState.transitionTimer <= 0) {
         if (gameState.wave >= 3) {
           gameState.screen = gameState.level === 1 ? "LEVEL_COMPLETE" : "VICTORY";
-        } else {
+        } else if (e.type === "boss") {
+        // Boss: steady advance + alternating Radial Nova & 3-shot Spread
+        e.x += nx * e.speed * dt;
+        e.y += ny * e.speed * dt;
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          e.fireCooldown = 2.1;
+          e.attackAnim = 1;
+          if (e.attackPattern % 2 === 0) {
+            // Pattern 1: 8-way Radial Nova
+            for (let k = 0; k < 8; k++) {
+              const a = (k * Math.PI * 2) / 8 + gameState.elapsed;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 210,
+                vy: Math.sin(a) * 210,
+                radius: 6.5,
+                damage: 15,
+              });
+            }
+          } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+            // Pattern 2: 3-shot Targeted Spread
+            const baseAngle = Math.atan2(dy, dx);
+            for (const offset of [-0.25, 0, 0.25]) {
+              const a = baseAngle + offset;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 270,
+                vy: Math.sin(a) * 270,
+                radius: 6.5,
+                damage: 18,
+              });
+            }
+          }
+          e.attackPattern += 1;
+        }
+      } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
           gameState.screen = "UPGRADE";
         }
       }
@@ -704,7 +1044,113 @@
       const spawnInterval = Math.max(0.28, 1.15 - gameState.wave * 0.08);
       gameState.spawnTimer -= dt;
       if (gameState.spawnTimer <= 0) {
-        spawnEnemy();
+        if (gameState.wave % 3 === 0 && gameState.enemiesToSpawn === 1) {
+          spawnBoss();
+        } else if (e.type === "boss") {
+        // Boss: steady advance + alternating Radial Nova & 3-shot Spread
+        e.x += nx * e.speed * dt;
+        e.y += ny * e.speed * dt;
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          e.fireCooldown = 2.1;
+          e.attackAnim = 1;
+          if (e.attackPattern % 2 === 0) {
+            // Pattern 1: 8-way Radial Nova
+            for (let k = 0; k < 8; k++) {
+              const a = (k * Math.PI * 2) / 8 + gameState.elapsed;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 210,
+                vy: Math.sin(a) * 210,
+                radius: 6.5,
+                damage: 15,
+              });
+            }
+          } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+            // Pattern 2: 3-shot Targeted Spread
+            const baseAngle = Math.atan2(dy, dx);
+            for (const offset of [-0.25, 0, 0.25]) {
+              const a = baseAngle + offset;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 270,
+                vy: Math.sin(a) * 270,
+                radius: 6.5,
+                damage: 18,
+              });
+            }
+          }
+          e.attackPattern += 1;
+        }
+      } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+          spawnEnemy();
+        }
         gameState.enemiesToSpawn -= 1;
         gameState.spawnTimer = spawnInterval;
       }
@@ -810,6 +1256,108 @@
             damage: 15,
           });
         }
+      } else if (e.type === "boss") {
+        // Boss: steady advance + alternating Radial Nova & 3-shot Spread
+        e.x += nx * e.speed * dt;
+        e.y += ny * e.speed * dt;
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          e.fireCooldown = 2.1;
+          e.attackAnim = 1;
+          if (e.attackPattern % 2 === 0) {
+            // Pattern 1: 8-way Radial Nova
+            for (let k = 0; k < 8; k++) {
+              const a = (k * Math.PI * 2) / 8 + gameState.elapsed;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 210,
+                vy: Math.sin(a) * 210,
+                radius: 6.5,
+                damage: 15,
+              });
+            }
+          } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+            // Pattern 2: 3-shot Targeted Spread
+            const baseAngle = Math.atan2(dy, dx);
+            for (const offset of [-0.25, 0, 0.25]) {
+              const a = baseAngle + offset;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 270,
+                vy: Math.sin(a) * 270,
+                radius: 6.5,
+                damage: 18,
+              });
+            }
+          }
+          e.attackPattern += 1;
+        }
+      } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // Soldier: steady direct pursuit
         e.x += nx * e.speed * dt;
@@ -1173,6 +1721,31 @@
     ctx.textAlign = "center";
     ctx.fillText(AudioEngine.isEnabled() ? "SOUND: ON" : "SOUND: OFF", sBtn.x + sBtn.w / 2, sBtn.y + 16);
 
+    // Boss large health bar (shown when Boss is active)
+    const activeBoss = enemies.find((e) => e.type === "boss");
+    if (activeBoss) {
+      const bBarW = Math.min(360, width - 120);
+      const bBarH = 14;
+      const bBarX = cx - bBarW / 2;
+      const bBarY = height - 56;
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.fillRect(bBarX - 10, bBarY - 22, bBarW + 20, 44);
+      ctx.strokeStyle = "rgba(236, 72, 153, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bBarX - 10, bBarY - 22, bBarW + 20, 44);
+
+      ctx.fillStyle = "#f472b6";
+      ctx.font = "800 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`BOSS  •  ARENA OVERLORD (${activeBoss.hp} / ${activeBoss.maxHp})`, cx, bBarY - 6);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.fillRect(bBarX, bBarY, bBarW, bBarH);
+      ctx.fillStyle = "#ec4899";
+      ctx.fillRect(bBarX, bBarY, bBarW * (activeBoss.hp / activeBoss.maxHp), bBarH);
+    }
+
     // Bottom-left active player stats
     ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
     ctx.font = "600 12px system-ui, sans-serif";
@@ -1296,6 +1869,108 @@
         ctx.fillStyle = "#f3e8ff";
         ctx.beginPath();
         ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === "boss") {
+        // Boss: steady advance + alternating Radial Nova & 3-shot Spread
+        e.x += nx * e.speed * dt;
+        e.y += ny * e.speed * dt;
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          e.fireCooldown = 2.1;
+          e.attackAnim = 1;
+          if (e.attackPattern % 2 === 0) {
+            // Pattern 1: 8-way Radial Nova
+            for (let k = 0; k < 8; k++) {
+              const a = (k * Math.PI * 2) / 8 + gameState.elapsed;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 210,
+                vy: Math.sin(a) * 210,
+                radius: 6.5,
+                damage: 15,
+              });
+            }
+          } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+            // Pattern 2: 3-shot Targeted Spread
+            const baseAngle = Math.atan2(dy, dx);
+            for (const offset of [-0.25, 0, 0.25]) {
+              const a = baseAngle + offset;
+              enemyBullets.push({
+                x: e.x + Math.cos(a) * (e.radius + 4),
+                y: e.y + Math.sin(a) * (e.radius + 4),
+                vx: Math.cos(a) * 270,
+                vy: Math.sin(a) * 270,
+                radius: 6.5,
+                damage: 18,
+              });
+            }
+          }
+          e.attackPattern += 1;
+        }
+      } else if (e.type === "boss") {
+        // Boss: octagonal dreadnought with rotating outer ring
+        const r = e.radius;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating outer shield ring
+        ctx.save();
+        ctx.rotate(now * 0.002);
+        ctx.strokeStyle = "#fbcfe8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing boss core
+        ctx.fillStyle = "#fdf2f8";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
         ctx.fill();
       } else {
         // Soldier diamond hunter

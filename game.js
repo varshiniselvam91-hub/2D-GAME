@@ -87,7 +87,8 @@
       maxHp: 100,
       displayHp: 100,
       fireCooldown: 0,
-      fireRate: 0.15,
+      fireRate: 0.2,
+      attackRange: 360,
       invulnTimer: 0,
     };
     bullets = [];
@@ -222,11 +223,26 @@
     }
   }
 
-  function shoot() {
-    const dx = mouse.x - player.x;
-    const dy = mouse.y - player.y;
+  function findNearestEnemy(maxRange) {
+    let nearest = null;
+    let bestDist = maxRange;
+
+    for (const e of enemies) {
+      const dist = Math.hypot(e.x - player.x, e.y - player.y);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        nearest = e;
+      }
+    }
+
+    return nearest;
+  }
+
+  function shootAt(targetX, targetY) {
+    const dx = targetX - player.x;
+    const dy = targetY - player.y;
     const dist = Math.hypot(dx, dy) || 1;
-    const speed = 580;
+    const speed = 600;
 
     bullets.push({
       x: player.x + (dx / dist) * (player.radius + 6),
@@ -234,6 +250,7 @@
       vx: (dx / dist) * speed,
       vy: (dy / dist) * speed,
       radius: 4.5,
+      damage: 1,
     });
   }
 
@@ -292,7 +309,14 @@
       player.vy = 0;
     }
 
-    player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    const nearestEnemy = findNearestEnemy(player.attackRange);
+    if (mouse.down) {
+      player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    } else if (nearestEnemy) {
+      player.angle = Math.atan2(nearestEnemy.y - player.y, nearestEnemy.x - player.x);
+    } else {
+      player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    }
 
     if (player.invulnTimer > 0) {
       player.invulnTimer -= dt;
@@ -308,11 +332,16 @@
       gameState.shakeTimer = Math.max(0, gameState.shakeTimer - dt);
     }
 
-    // Shooting
+    // Shooting (manual mouse fire or automatic attack on nearby enemies)
     player.fireCooldown -= dt;
-    if (mouse.down && player.fireCooldown <= 0) {
-      shoot();
-      player.fireCooldown = player.fireRate;
+    if (player.fireCooldown <= 0) {
+      if (mouse.down) {
+        shootAt(mouse.x, mouse.y);
+        player.fireCooldown = player.fireRate;
+      } else if (nearestEnemy) {
+        shootAt(nearestEnemy.x, nearestEnemy.y);
+        player.fireCooldown = player.fireRate;
+      }
     }
 
     // Enemy spawning
@@ -356,7 +385,7 @@
         const b = bullets[j];
         if (Math.hypot(b.x - e.x, b.y - e.y) < b.radius + e.radius) {
           bullets.splice(j, 1);
-          e.hp -= 1;
+          e.hp -= b.damage;
           spawnParticles(b.x, b.y, e.color, 5);
           if (e.hp <= 0) {
             spawnParticles(e.x, e.y, e.color, 14);
@@ -707,6 +736,15 @@
     const isMoving = player.vx !== 0 || player.vy !== 0;
     ctx.save();
     ctx.translate(player.x, player.y);
+
+    // Subtle auto-attack range indicator
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, player.attackRange, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
     // High-visibility outer aura
     const aura = ctx.createRadialGradient(0, 0, player.radius * 0.4, 0, 0, player.radius * 2.1);

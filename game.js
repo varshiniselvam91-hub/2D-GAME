@@ -68,6 +68,7 @@
   let bullets;
   let enemies;
   let particles;
+  let shockwaves;
   let floatingTexts;
   let gameState;
 
@@ -94,6 +95,7 @@
     bullets = [];
     enemies = [];
     particles = [];
+    shockwaves = [];
     floatingTexts = [];
     gameState = {
       score: 0,
@@ -388,7 +390,24 @@
           e.hp -= b.damage;
           spawnParticles(b.x, b.y, e.color, 5);
           if (e.hp <= 0) {
-            spawnParticles(e.x, e.y, e.color, 14);
+            spawnParticles(e.x, e.y, e.color, 16);
+            shockwaves.push({
+              x: e.x,
+              y: e.y,
+              radius: e.radius,
+              maxRadius: e.radius * 2.6,
+              color: e.color,
+              life: 0.28,
+              maxLife: 0.28,
+            });
+            floatingTexts.push({
+              x: e.x,
+              y: e.y - e.radius,
+              text: `+${e.score}`,
+              color: "#fbbf24",
+              life: 0.65,
+              maxLife: 0.65,
+            });
             enemies.splice(i, 1);
             gameState.score += e.score;
             gameState.kills += 1;
@@ -420,7 +439,16 @@
       }
     }
 
-    // Update floating damage texts
+    // Update shockwaves
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.life -= dt;
+      if (sw.life <= 0) {
+        shockwaves.splice(i, 1);
+      }
+    }
+
+    // Update floating damage/score texts
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
       const ft = floatingTexts[i];
       ft.y -= 36 * dt;
@@ -651,6 +679,19 @@
 
     drawArenaBackground(now);
 
+    // Shockwaves (enemy defeat rings)
+    for (const sw of shockwaves) {
+      const progress = 1 - sw.life / sw.maxLife;
+      const r = sw.radius + (sw.maxRadius - sw.radius) * progress;
+      ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife) * 0.8;
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
     // Particles
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -794,10 +835,10 @@
 
     ctx.restore();
 
-    // Floating damage numbers
+    // Floating damage & score numbers
     for (const ft of floatingTexts) {
       ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
-      ctx.fillStyle = "#f87171";
+      ctx.fillStyle = ft.color || "#f87171";
       ctx.font = "800 16px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(ft.text, ft.x, ft.y);
